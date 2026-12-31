@@ -96,7 +96,10 @@ export async function getYoutubeVideos(accessToken, channelId, request = fetch) 
     }
     return ids.map(id => {
       const video = details.get(id); const m = metrics.get(id) || {};
-      return video && { id, title: video.snippet?.title || 'Untitled video', thumbnail: video.snippet?.thumbnails?.medium?.url || video.snippet?.thumbnails?.default?.url || '', publishedAt: video.snippet?.publishedAt, views: Number(m.views ?? video.statistics?.viewCount ?? 0), watchHours: Number(m.estimatedMinutesWatched ?? 0) / 60, averageViewDuration: Number(m.averageViewDuration ?? 0), averageViewPercentage: Number(m.averageViewPercentage ?? 0), likes: Number(m.likes ?? video.statistics?.likeCount ?? 0), comments: Number(m.comments ?? video.statistics?.commentCount ?? 0), subscribersGained: Number(m.subscribersGained ?? 0) };
+      const duration = video?.contentDetails?.duration || '';
+      const parts = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+      const durationSeconds = parts ? Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0) : 0;
+      return video && { id, title: video.snippet?.title || 'Untitled video', thumbnail: video.snippet?.thumbnails?.medium?.url || video.snippet?.thumbnails?.default?.url || '', publishedAt: video.snippet?.publishedAt, durationSeconds, views: Number(m.views ?? video.statistics?.viewCount ?? 0), watchHours: Number(m.estimatedMinutesWatched ?? 0) / 60, averageViewDuration: Number(m.averageViewDuration ?? 0), averageViewPercentage: Number(m.averageViewPercentage ?? 0), likes: Number(m.likes ?? video.statistics?.likeCount ?? 0), comments: Number(m.comments ?? video.statistics?.commentCount ?? 0), subscribersGained: Number(m.subscribersGained ?? 0) };
     }).filter(Boolean);
   })().finally(() => { if (videosCache.pending === pending) videosCache.pending = null; });
   videosCache = { channelId, value: null, expiresAt: 0, pending };
