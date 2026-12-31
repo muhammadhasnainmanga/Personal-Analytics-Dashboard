@@ -72,6 +72,8 @@ export default function App() {
   const [linkActionMessage, setLinkActionMessage] = useState('');
   const selectSite = nextSite => {
     if (nextSite === site) return;
+    window.clearTimeout(rangeCloseTimerRef.current);
+    setRangeOpen(false);
     setData(null);
     setApiError(false);
     setSite(nextSite);
@@ -98,6 +100,18 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeRef = useRef(null);
+  const rangeTriggerRef = useRef(null);
+  const rangeCloseTimerRef = useRef(null);
+  const selectRange = days => {
+    window.clearTimeout(rangeCloseTimerRef.current);
+    setRange(days);
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 170;
+    rangeCloseTimerRef.current = window.setTimeout(() => {
+      setRangeOpen(false);
+      rangeTriggerRef.current?.focus();
+    }, delay);
+  };
+  useEffect(() => () => window.clearTimeout(rangeCloseTimerRef.current), []);
   useEffect(() => {
     const closeOnOutsideClick = event => {
       if (!rangeRef.current?.contains(event.target)) setRangeOpen(false);
@@ -106,7 +120,13 @@ export default function App() {
     return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
   }, []);
   useEffect(() => {
-    const closeOnEscape = event => { if (event.key === 'Escape') setMenuOpen(false); };
+    const closeOnEscape = event => {
+      if (event.key !== 'Escape') return;
+      window.clearTimeout(rangeCloseTimerRef.current);
+      setMenuOpen(false);
+      setRangeOpen(false);
+      if (rangeRef.current?.contains(document.activeElement)) rangeTriggerRef.current?.focus();
+    };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, []);
@@ -211,7 +231,7 @@ export default function App() {
         <main className="content">
           <div className="page-heading">
             <div><h1>{site === 'links' ? 'Track your links' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : 'Current channel subscribers and total views for Top3 Horror.'}</p></div>
-            {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{rangeLabel}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{dateRanges.map(option => <button key={option.days} type="button" role="option" aria-selected={range === option.days} onClick={() => { setRange(option.days); setRangeOpen(false); }}>{option.label}{range === option.days && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>}
+            {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button ref={rangeTriggerRef} className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => { window.clearTimeout(rangeCloseTimerRef.current); setRangeOpen(value => !value); }} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{rangeLabel}</span><span className="chevron" aria-hidden="true" /></button><div className={`range-options ${rangeOpen ? 'is-open' : ''}`} role="listbox" aria-label="Date range" aria-hidden={!rangeOpen} inert={!rangeOpen}>{dateRanges.map(option => <button key={option.days} type="button" role="option" tabIndex={rangeOpen ? 0 : -1} aria-selected={range === option.days} onClick={() => selectRange(option.days)}>{option.label}<span className="range-check" aria-hidden="true">✓</span></button>)}</div></div></div>}
           </div>
 
           <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats. Check the API key on Azure.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
