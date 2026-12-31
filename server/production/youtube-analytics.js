@@ -130,13 +130,16 @@ export async function getYoutubeDashboardSummary(db, request = fetch) {
   if (!integration) return publicFallback('connect_required', request);
   try {
     const accessToken = await getGoogleAccessToken(integration, request);
-    const [analytics, subscribers, videos] = await Promise.all([
+    const [analytics, subscribers] = await Promise.all([
       getYoutubeAnalyticsMetrics(accessToken, integration.channelId, request),
       currentSubscribers(accessToken, integration.channelId, request),
-      getYoutubeVideos(accessToken, integration.channelId, request),
     ]);
+    let videos = [];
+    let videosUnavailable = false;
+    try { videos = await getYoutubeVideos(accessToken, integration.channelId, request); }
+    catch (error) { console.error('YouTube video analytics unavailable', error); videosUnavailable = true; }
     return {
-      subscribers, totalViews: analytics.totalViews, totalComments: analytics.totalComments, lifetimeWatchHours: analytics.lifetimeWatchHours, videos,
+      subscribers, totalViews: analytics.totalViews, totalComments: analytics.totalComments, lifetimeWatchHours: analytics.lifetimeWatchHours, videos, videosUnavailable,
       analyticsThrough: analytics.through, analyticsConnected: true, analyticsStatus: 'connected',
       source: 'analytics', subscriberCountRounded: subscribers !== null && subscribers >= 1000,
       fetchedAt: new Date().toISOString(),
