@@ -1,6 +1,6 @@
 # Personal Analytics Dashboard
 
-Past Paper, Portfolio and Barber analytics dashboard and collector API, with live channel statistics for Top3 Horror.
+Past Paper, Portfolio and Barber analytics dashboard and collector API, with channel statistics for Top3 Horror.
 
 ## Production architecture
 
@@ -22,7 +22,7 @@ Each production frontend points to this Azure Web App's `/api/events` endpoint. 
 
 Portfolio tracks Home visits, Resume, Email and LinkedIn clicks, and clicks on the Past Paper, Barber Appointment and SafeKitchen project cards or links. Barber tracks only public Home and Appointment page visits; it does not track admin pages or booking details. The dashboard uses the same layout for each site and keeps reset counts separate per site.
 
-The YouTube workspace reads `statistics.subscriberCount` and `statistics.viewCount` for `@Top3_Horror` through the YouTube Data API. It fetches on opening, on manual refresh, and every 30 seconds while the dashboard is visible. The Azure Web App needs `YOUTUBE_API_KEY` in App settings, with the YouTube Data API v3 enabled for that Google Cloud project and the key restricted to that API. The key stays on Azure. The Cloudflare proxy uses the existing dashboard password and Access protection. YouTube totals are not saved to Neon and cannot be reset. YouTube rounds API subscriber counts to three significant figures above 1,000 subscribers, including requests from channel owners; the dashboard labels rounded values.
+The YouTube workspace reads `statistics.subscriberCount` and `statistics.viewCount` for `@Top3_Horror` through the YouTube Data API. It fetches on opening, on manual refresh, and every 30 seconds while the dashboard is visible. Since the channel-wide `commentCount` is deprecated, the backend reads the uploads playlist and sums `statistics.commentCount` for its public videos. It caches that sum for five minutes so the 30-second dashboard refresh does not repeat the video scan each time. The Azure Web App needs `YOUTUBE_API_KEY` in App settings, with the YouTube Data API v3 enabled for that Google Cloud project and the key restricted to that API. The key stays on Azure. The Cloudflare proxy uses the existing dashboard password and Access protection. YouTube totals are not saved to Neon and cannot be reset. YouTube rounds API subscriber counts to three significant figures above 1,000 subscribers, including requests from channel owners; the dashboard labels rounded values. The comment total excludes private, unlisted and unavailable videos when accessed with an API key. If comment fetching fails, subscribers and views still display while comments show as unavailable.
 
 ## Tracked links
 
