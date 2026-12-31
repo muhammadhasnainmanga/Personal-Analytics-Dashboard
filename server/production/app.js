@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { and, count, eq, gte, max } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gte, isNotNull, max, min } from 'drizzle-orm';
 import { db } from './db.js';
 import { control, emptySummary, events, validateEvent } from './model.js';
 import { getYoutubeDashboardSummary } from './youtube-analytics.js';
@@ -17,6 +17,7 @@ const siteByOrigin = new Map([
 ]);
 const eventLimit = 240;
 const eventWindows = new Map();
+let audienceSchemaWarned = false;
 
 if (!password) throw new Error('DASHBOARD_PASSWORD is required');
 
@@ -54,7 +55,7 @@ async function getSummary(site, days) {
   const start = new Date(Math.max(days === 0 ? 0 : Date.now() - days * 86400000, settings?.resetAt?.getTime() || 0));
   const dimensions = site === 'portfolio'
     ? { type: events.type, page: events.page, resourceType: events.resourceType, resourceId: events.resourceId, profile: events.profile }
-    : { type: events.type, page: events.page, resourceType: events.resourceType, profile: events.profile };
+    : { type: events.type, page: events.page, resourceType: events.resourceType, resourceId: events.resourceId, profile: events.profile };
   const rows = await db.select({ ...dimensions, total: count() })
     .from(events).where(and(eq(events.site, site), gte(events.at, start)))
     .groupBy(...Object.values(dimensions));
@@ -63,7 +64,17 @@ async function getSummary(site, days) {
     if (site === 'portfolio') {
       if (row.type === 'page_view') result.totalVisits += n;
       else if (row.type === 'contact_click' && row.profile in result.contacts) { result.totalActions += n; result.contacts[row.profile] += n; }
-      else if (row.type === 'project_click' && row.resourceId in result.projects) { result.totalActions += n; result.projects[row.resourceId] += n; }
+      else if (row.type === 'profile_click' && row.profile in result.profileClicks) { result.totalActions += n; result.profileClicks[row.profile] += n; }
+      else if (row.resourceType === 'project' && row.resourceId in result.projects) {
+        result.totalActions += n;
+        result.projects[row.resourceId] += n;
+        const category = ({ project_expand: 'expanded', project_live_click: 'live', project_repo_click: 'source', project_explore_click: 'explored', project_select: 'selected' })[row.type] || 'other';
+        result.projectBreakdown[row.resourceId][category] += n;
+      } else if (row.type === 'section_view' && row.resourceId in result.sections) result.sections[row.resourceId] += n;
+      else if (row.type === 'section_open') { result.totalActions += n; result.sectionOpens += n; }
+      else if (row.type === 'view_switch' && row.resourceId in result.viewModes) { result.totalActions += n; result.viewModes[row.resourceId] += n; }
+      else if (row.type === 'certificate_open') { result.totalActions += n; result.certificateOpens += n; }
+      else if (row.type === 'load_failure') result.loadFailures[row.resourceId] = (result.loadFailures[row.resourceId] || 0) + n;
       continue;
     }
     if (site === 'barber') {
@@ -77,8 +88,39 @@ async function getSummary(site, days) {
       resource.total += n;
       resource[row.type === 'resource_open' ? 'opens' : 'downloads'] += n;
     } else if (row.type === 'quiz_start') { result.totalActions += n; result.quizStarts += n; }
+    else if (row.type === 'quiz_complete') { result.totalActions += n; result.quizCompletions += n; if (row.resourceId in result.quizModes) result.quizModes[row.resourceId] += n; }
     else if (row.type === 'group_click') { result.totalActions += n; result.groupClicks += n; }
     else if (row.type === 'profile_click' && row.profile in result.profiles) { result.totalActions += n; result.profiles[row.profile] += n; }
+    else if (row.type === 'load_failure') {
+      const key = `${row.resourceType}:${row.resourceId}`;
+      result.loadFailures[key] = (result.loadFailures[key] || 0) + n;
+    }
+  }
+  if (site === 'pastpaper' || site === 'portfolio') {
+    try {
+      const visitorRows = await db.select({ visitorId: events.visitorId, firstSeen: min(events.at), lastSeen: max(events.at) })
+        .from(events).where(and(eq(events.site, site), isNotNull(events.visitorId))).groupBy(events.visitorId);
+      for (const visitor of visitorRows) {
+        if (!visitor.lastSeen || new Date(visitor.lastSeen) < start) continue;
+        result.audience.uniqueVisitors += 1;
+        if (visitor.firstSeen && new Date(visitor.firstSeen) >= start) result.audience.newVisitors += 1;
+        else result.audience.returningVisitors += 1;
+      }
+      const [sessionRow] = await db.select({ total: countDistinct(events.sessionId) })
+        .from(events).where(and(eq(events.site, site), gte(events.at, start), isNotNull(events.sessionId)));
+      result.audience.sessions = Number(sessionRow?.total || 0);
+      const deviceRows = await db.select({ device: events.deviceType, visitors: countDistinct(events.visitorId) })
+        .from(events).where(and(eq(events.site, site), gte(events.at, start), isNotNull(events.visitorId), isNotNull(events.deviceType)))
+        .groupBy(events.deviceType);
+      for (const row of deviceRows) if (row.device in result.audience.devices) result.audience.devices[row.device] = Number(row.visitors);
+      result.audience.available = true;
+    } catch (error) {
+      if (error?.code !== '42703') throw error;
+      if (!audienceSchemaWarned) {
+        console.warn('Visitor and device metrics are waiting for the tracker_events audience columns migration.');
+        audienceSchemaWarned = true;
+      }
+    }
   }
   const [last] = await db.select({ at: max(events.at) }).from(events).where(and(eq(events.site, site), gte(events.at, start)));
   result.updatedAt = last?.at || null;
@@ -95,7 +137,16 @@ async function saveEvent(request, response, origin, site) {
   try { input = JSON.parse(body); } catch { return json(response, 400, { error: 'Invalid JSON' }, origin); }
   const event = validateEvent(input, site);
   if (!event) return json(response, 400, { error: 'Invalid event' }, origin);
-  await db.insert(events).values(event);
+  try { await db.insert(events).values(event); }
+  catch (error) {
+    if (error?.code !== '42703') throw error;
+    const { visitorId, sessionId, deviceType, ...legacyEvent } = event;
+    await db.insert(events).values(legacyEvent);
+    if (!audienceSchemaWarned) {
+      console.warn('Visitor and device event fields are waiting for the tracker_events audience columns migration.');
+      audienceSchemaWarned = true;
+    }
+  }
   return json(response, 202, { saved: true }, origin);
 }
 
