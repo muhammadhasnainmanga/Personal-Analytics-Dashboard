@@ -23,6 +23,14 @@ Portfolio tracks Home visits, Resume, Email and LinkedIn clicks, and clicks on t
 
 The YouTube workspace reads `statistics.subscriberCount` and `statistics.viewCount` for `@Top3_Horror` through the YouTube Data API. It fetches on opening, on manual refresh, and every 30 seconds while the dashboard is visible. The Azure Web App needs `YOUTUBE_API_KEY` in App settings, with the YouTube Data API v3 enabled for that Google Cloud project and the key restricted to that API. The key stays on Azure. The Cloudflare proxy uses the existing dashboard password and Access protection. YouTube totals are not saved to Neon and cannot be reset. YouTube rounds API subscriber counts to three significant figures above 1,000 subscribers, including requests from channel owners; the dashboard labels rounded values.
 
+## Tracked links
+
+The Tracked Links workspace lets the owner enter a destination URL and an optional heading. It creates a public `https://go.hasnainmanga.dev/<id>` URL to use in posts, bios, or other websites. Only visits to that generated URL count; opening the original destination directly does not. Counts are all time redirect requests, not unique visitors, and can include bots or the owner's own tests.
+
+Link definitions live in the Cloudflare Workers KV namespace `personal-analytics-links`, bound as `LINKS_KV` to both the Pages project's production Functions and the public `personal-analytics-redirect` Worker. The dashboard `/api/links` route is protected by its existing Cloudflare Access middleware. The redirect Worker is on `go.hasnainmanga.dev`, outside that Access policy. It looks up the destination at Cloudflare's edge and returns a 302 without waiting for Azure. It sends a `link_click` event in the background to Azure; a failed event can be missed, but does not delay the visitor. The Azure API saves these events in the existing Neon `tracker_events` table with `site = 'links'`, `event_type = 'link_click'`, and the link ID in `resource_id`. No new Neon table or SQL migration is required.
+
+The Pages production KV binding must be present when the next GitHub deployment builds. The Worker source is in `link-redirect/worker.js`; deploy it separately when changing that file. The dashboard React build continues to deploy from the repository root to Cloudflare Pages, and the Node API continues to deploy from the same root to Azure. Do not put the redirect hostname behind dashboard Access, because shared links must be public.
+
 ## Local pilot
 
 The original Past Paper local pilot remains available and does not need Neon or Azure. Portfolio and Barber summaries use the production API after deployment.

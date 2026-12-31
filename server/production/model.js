@@ -29,7 +29,8 @@ export function validateEvent(input, site = 'pastpaper') {
   if (site === 'pastpaper' && !types.has(input.type)) return null;
   if (site === 'portfolio' && !['page_view', 'contact_click', 'project_click'].includes(input.type)) return null;
   if (site === 'barber' && input.type !== 'page_view') return null;
-  if (!['pastpaper', 'portfolio', 'barber'].includes(site)) return null;
+  if (site === 'links' && (input.type !== 'link_click' || !/^[a-f0-9]{16}$/.test(String(input.resourceId || '')))) return null;
+  if (!['pastpaper', 'portfolio', 'barber', 'links'].includes(site)) return null;
   const event = { eventId: crypto.randomUUID(), site, type: input.type, page: null, resourceType: null, resourceId: null, profile: null, at: new Date() };
   if (input.type === 'page_view') {
     const allowedPages = site === 'pastpaper' ? pages : site === 'barber' ? barberPages : new Set(['Home']);
@@ -48,6 +49,8 @@ export function validateEvent(input, site = 'pastpaper') {
   } else if (input.type === 'project_click') {
     if (!portfolioProjects.has(input.resourceId)) return null;
     event.resourceType = 'project';
+    event.resourceId = input.resourceId;
+  } else if (input.type === 'link_click') {
     event.resourceId = input.resourceId;
   }
   return event;

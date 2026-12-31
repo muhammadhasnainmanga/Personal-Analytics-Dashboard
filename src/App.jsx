@@ -7,6 +7,7 @@ const navItems = [
   { id: 'portfolio', label: 'Portfolio', icon: 'portfolio' },
   { id: 'barber', label: 'Barber', icon: 'barber' },
   { id: 'youtube', label: 'YouTube', icon: 'youtube' },
+  { id: 'links', label: 'Tracked Links', icon: 'links' },
 ];
 
 const pages = ['Home', 'Papers', 'Books', 'Notes', 'Quiz', 'Developer'];
@@ -27,6 +28,7 @@ function Icon({ name }) {
   if (name === 'paper') return <svg {...props}><path d="M4 12.5C7 4.5 17 4.5 20 12.5" /><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none" /></svg>;
   if (name === 'portfolio') return <svg {...props} viewBox="0 0 64 64" stroke="none" fill="currentColor"><path d="M13 19h5v11h11V19h5v27h-5V35H18v11h-5zM36 45V19h4l7 13 7-13h4v26h-5V29l-6 11-6-11v16z" /></svg>;
   if (name === 'barber') return <svg {...props} viewBox="0 0 32 32"><circle cx="6.5" cy="9" r="4" strokeWidth="2.4" /><circle cx="6.5" cy="23" r="4" strokeWidth="2.4" /><path d="M10 11.4 27 3.5M10 20.6 27 28.5M13.4 16h.1" strokeWidth="2.4" /></svg>;
+  if (name === 'links') return <svg {...props}><path d="M10 13a5 5 0 0 0 7 .4l2-2a5 5 0 0 0-7-7l-1.2 1.2" /><path d="M14 11a5 5 0 0 0-7-.4l-2 2a5 5 0 0 0 7 7l1.2-1.2" /></svg>;
   return <svg {...props}><path d="M21 8.5a3 3 0 0 0-2.1-2.1C17 6 12 6 12 6s-5 0-6.9.4A3 3 0 0 0 3 8.5 31 31 0 0 0 3 15.5a3 3 0 0 0 2.1 2.1C7 18 12 18 12 18s5 0 6.9-.4a3 3 0 0 0 2.1-2.1 31 31 0 0 0 0-7Z" /><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none" /></svg>;
 }
 
@@ -41,7 +43,7 @@ function MenuIcon() {
 export default function App() {
   const [site, setSite] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('site');
-    return ['pastpaper', 'portfolio', 'barber', 'youtube'].includes(requested) ? requested : 'pastpaper';
+    return ['pastpaper', 'portfolio', 'barber', 'youtube', 'links'].includes(requested) ? requested : 'pastpaper';
   });
   const workspace = navItems.find(item => item.id === site);
   const [range, setRange] = useState('7 days');
@@ -52,6 +54,11 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [fetching, setFetching] = useState(false);
   const [lastFetched, setLastFetched] = useState(null);
+  const [linkTitle, setLinkTitle] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkSaving, setLinkSaving] = useState(false);
+  const [linkMessage, setLinkMessage] = useState('');
+  const [copiedId, setCopiedId] = useState('');
   const selectSite = nextSite => {
     if (nextSite === site) return;
     setData(null);
@@ -98,7 +105,7 @@ export default function App() {
     const load = async () => {
       if (active) setFetching(true);
       try {
-        const response = await fetch(`${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`, { cache: 'no-store' });
+        const response = await fetch(site === 'links' ? `${API_BASE}/api/links` : `${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('Summary unavailable');
         const next = await response.json();
         if (active) { setData(next); setApiError(false); setLastFetched(new Date()); }
@@ -124,6 +131,25 @@ export default function App() {
     } catch { setApiError(true); }
     finally { setResetting(false); }
   };
+  const addLink = async event => {
+    event.preventDefault();
+    setLinkSaving(true);
+    setLinkMessage('');
+    try {
+      const response = await fetch(`${API_BASE}/api/links`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: linkTitle, url: linkUrl }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not add link');
+      setData(current => ({ links: [result.link, ...(current?.links || [])] }));
+      setLinkTitle('');
+      setLinkUrl('');
+      setLinkMessage('Link created. Copy its tracked URL to share it.');
+    } catch (error) { setLinkMessage(error.message); }
+    finally { setLinkSaving(false); }
+  };
+  const copyLink = async link => {
+    try { await navigator.clipboard.writeText(link.trackedUrl); setCopiedId(link.id); }
+    catch { setLinkMessage('Copy failed. Select the tracked URL below to copy it.'); }
+  };
   const count = value => apiError || data == null || value == null ? '—' : Number(value).toLocaleString();
   return (
     <div className="shell">
@@ -147,14 +173,14 @@ export default function App() {
         </header>
         <main className="content">
           <div className="page-heading">
-            <div><h1>{workspace.label} activity</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : 'Current channel subscribers and total views for Top3 Horror.'}</p></div>
-            {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{range}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{['7 days', '30 days', '90 days'].map(option => <button key={option} type="button" role="option" aria-selected={range === option} onClick={() => { setRange(option); setRangeOpen(false); }}>{option}{range === option && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>}
+            <div><h1>{site === 'links' ? 'Track your links' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : 'Current channel subscribers and total views for Top3 Horror.'}</p></div>
+            {!['youtube', 'links'].includes(site) && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{range}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{['7 days', '30 days', '90 days'].map(option => <button key={option} type="button" role="option" aria-selected={range === option} onClick={() => { setRange(option); setRangeOpen(false); }}>{option}{range === option && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>}
           </div>
 
-          <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats. Check the API key on Azure.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{site !== 'youtube' && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
+          <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats. Check the API key on Azure.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
 
           <section className="metrics" aria-label="Summary metrics">
-            {(site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube API rounded count' : 'Current public count', data?.subscribers], ['Total views', 'Channel lifetime', data?.totalViews]] : [['Total visits', `Last ${range}`, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
+            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', 'All time', data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube API rounded count' : 'Current public count', data?.subscribers], ['Total views', 'Channel lifetime', data?.totalViews]] : [['Total visits', `Last ${range}`, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
           </section>
 
           {site === 'pastpaper' && <><div className="section-grid">
@@ -175,6 +201,10 @@ export default function App() {
           </div>}
           {site === 'barber' && <section className="panel events-panel" aria-labelledby="barber-pages-title"><div className="section-header"><div><h2 id="barber-pages-title">Page visits</h2><p>Public pages only.</p></div></div><ul className="category-list page-list">{['Home', 'Appointment'].map(page => <li key={page}><div><strong>{page}</strong></div><span className="category-count">{count(data?.pages?.[page])}</span></li>)}</ul></section>}
           {site === 'youtube' && <section className="panel events-panel" aria-labelledby="youtube-channel-title"><div className="section-header"><div><h2 id="youtube-channel-title">Top3 Horror</h2><p>Fetched directly from the YouTube Data API when this page opens, when you refresh, and every 30 seconds while visible. Counts may update later on YouTube.</p></div></div><a className="youtube-channel-link" href="https://www.youtube.com/@Top3_Horror" target="_blank" rel="noreferrer">Open channel ↗</a></section>}
+          {site === 'links' && <div className="links-layout">
+            <section className="panel link-create-panel" aria-labelledby="create-link-title"><div className="section-header"><div><h2 id="create-link-title">Add a link</h2><p>Use the new tracked URL wherever you want to count clicks.</p></div></div><form className="link-form" onSubmit={addLink}><label htmlFor="link-url">Destination URL</label><input id="link-url" type="url" placeholder="https://example.com/page" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} required maxLength={2000} /><label htmlFor="link-title">Heading <span>(optional)</span></label><input id="link-title" type="text" placeholder="Example: My latest project" value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={100} /><button type="submit" disabled={linkSaving}>{linkSaving ? 'Creating…' : 'Create tracked link'}</button><p role="status" className="link-message">{linkMessage}</p></form></section>
+            <section className="panel link-list-panel" aria-labelledby="link-list-title"><div className="section-header"><div><h2 id="link-list-title">Your links</h2><p>Click counts update when you refresh this page.</p></div></div>{!data?.links?.length ? <p className="link-empty">No links yet. Add one to get started.</p> : <ul className="tracked-links">{data.links.map(link => <li key={link.id}><div className="link-details"><strong>{link.title || link.url}</strong>{link.title && <span className="link-destination">{link.url}</span>}<a href={link.trackedUrl} target="_blank" rel="noreferrer">{link.trackedUrl}</a></div><div className="link-count"><strong>{Number(link.clicks).toLocaleString()}</strong><span>clicks</span></div><button type="button" className="link-copy" onClick={() => copyLink(link)}>{copiedId === link.id ? 'Copied' : 'Copy link'}</button></li>)}</ul>}</section>
+          </div>}
           {resetOpen && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset {workspace.label} counts?</h2><p>Visible counts will start again from zero. This cannot be undone in the dashboard.</p><div><button type="button" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button><button type="button" className="reset-confirm" onClick={reset} disabled={resetting}>{resetting ? 'Resetting…' : 'Reset counts'}</button></div></div></div>}
         </main>
       </div>

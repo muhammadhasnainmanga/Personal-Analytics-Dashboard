@@ -12,6 +12,7 @@ const siteByOrigin = new Map([
   ['https://pastpaper.hasnainmanga.dev', 'pastpaper'],
   ['https://hasnainmanga.dev', 'portfolio'],
   ['https://baberappointment.hasnainmanga.dev', 'barber'],
+  ['https://go.hasnainmanga.dev', 'links'],
 ]);
 const eventLimit = 240;
 const eventWindows = new Map();
@@ -112,6 +113,12 @@ http.createServer(async (request, response) => {
 
   if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
+    if (url.pathname === '/api/link-counts' && request.method === 'GET') {
+      const rows = await db.select({ id: events.resourceId, total: count() })
+        .from(events).where(and(eq(events.site, 'links'), eq(events.type, 'link_click')))
+        .groupBy(events.resourceId);
+      return json(response, 200, { counts: Object.fromEntries(rows.map(row => [row.id, Number(row.total)])) });
+    }
     const site = url.searchParams.get('site') || 'pastpaper';
     if (!['pastpaper', 'portfolio', 'barber', 'youtube'].includes(site)) return json(response, 400, { error: 'Invalid site' });
     if (url.pathname === '/api/summary' && request.method === 'GET') {
