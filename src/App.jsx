@@ -52,6 +52,12 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [fetching, setFetching] = useState(false);
   const [lastFetched, setLastFetched] = useState(null);
+  const selectSite = nextSite => {
+    if (nextSite === site) return;
+    setData(null);
+    setApiError(false);
+    setSite(nextSite);
+  };
   useEffect(() => {
     const url = new URL(window.location.href);
     if (site === 'pastpaper') url.searchParams.delete('site');
@@ -126,7 +132,7 @@ export default function App() {
         <div className="sidebar-head"><div className="brand"><span className="brand-mark">T</span><span className="brand-name">Tracker<span className="brand-light">Dashboard</span></span></div><button type="button" className="collapse-button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(value => { localStorage.setItem('sidebar-collapsed', String(!value)); return !value; })}><CollapseIcon collapsed={collapsed} /></button></div>
         <div className="nav-caption">WORKSPACES</div>
         <nav aria-label="Workspaces">
-          {navItems.map(item => <button key={item.label} className={`nav-item ${site === item.id ? 'active' : ''}`} type="button" aria-label={item.label} title={collapsed ? item.label : undefined} aria-current={site === item.id ? 'page' : undefined} onClick={() => setSite(item.id)}>
+          {navItems.map(item => <button key={item.label} className={`nav-item ${site === item.id ? 'active' : ''}`} type="button" aria-label={item.label} title={collapsed ? item.label : undefined} aria-current={site === item.id ? 'page' : undefined} onClick={() => selectSite(item.id)}>
             <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
           </button>)}
         </nav>
@@ -162,7 +168,7 @@ export default function App() {
             </section>
           </div>
 
-          <section className="panel events-panel" aria-labelledby="events-title"><div className="section-header"><div><h2 id="events-title">Other actions</h2><p>Quiz starts and outgoing links.</p></div></div><ul className="category-list other-list"><li><div><strong>Quiz starts</strong><span>Start Quiz button</span></div><span className="category-count">{count(data?.quizStarts)}</span></li><li><div><strong>WhatsApp group</strong><span>Group link clicks</span></div><span className="category-count">{count(data?.groupClicks)}</span></li><li><div><strong>Profile links</strong><span>GitHub, LinkedIn and others</span></div><span className="category-count">{count(data && Object.values(data.profiles).reduce((a, b) => a + b, 0))}</span></li></ul><details className="profile-details"><summary>Profile link breakdown</summary><ul className="category-list">{Object.entries(data?.profiles || {}).map(([name, value]) => <li key={name}><div><strong>{name}</strong></div><span className="category-count">{count(value)}</span></li>)}</ul></details></section></>}
+          <section className="panel events-panel" aria-labelledby="events-title"><div className="section-header"><div><h2 id="events-title">Other actions</h2><p>Quiz starts and outgoing links.</p></div></div><ul className="category-list other-list"><li><div><strong>Quiz starts</strong><span>Start Quiz button</span></div><span className="category-count">{count(data?.quizStarts)}</span></li><li><div><strong>WhatsApp group</strong><span>Group link clicks</span></div><span className="category-count">{count(data?.groupClicks)}</span></li><li><div><strong>Profile links</strong><span>GitHub, LinkedIn and others</span></div><span className="category-count">{count(Object.values(data?.profiles || {}).reduce((a, b) => a + b, 0))}</span></li></ul><details className="profile-details"><summary>Profile link breakdown</summary><ul className="category-list">{Object.entries(data?.profiles || {}).map(([name, value]) => <li key={name}><div><strong>{name}</strong></div><span className="category-count">{count(value)}</span></li>)}</ul></details></section></>}
           {site === 'portfolio' && <div className="section-grid">
             <section className="panel activity-panel" aria-labelledby="contacts-title"><div className="section-header"><div><h2 id="contacts-title">Contact actions</h2><p>Clicks on your contact links.</p></div></div><ul className="category-list page-list">{contacts.map(name => <li key={name}><div><strong>{name}</strong></div><span className="category-count">{count(data?.contacts?.[name])}</span></li>)}</ul></section>
             <section className="panel categories-panel" aria-labelledby="projects-title"><div className="section-header"><div><h2 id="projects-title">Projects</h2><p>Project card and link clicks.</p></div></div><ul className="category-list">{projects.map(project => <li key={project.id}><div><strong>{project.label}</strong></div><span className="category-count">{count(data?.projects?.[project.id])}</span></li>)}</ul></section>
