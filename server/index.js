@@ -72,7 +72,7 @@ async function summary(days) {
   const result = emptySummary();
   let content = '';
   try { content = await readFile(dataFile, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const from = Date.now() - days * 86400000;
+  const from = days === 0 ? 0 : Date.now() - days * 86400000;
   for (const line of content.split('\n')) {
     if (!line) continue;
     let event;
@@ -102,8 +102,8 @@ http.createServer(async (request, response) => {
   const url = new URL(request.url, `http://${host}:${port}`);
   try {
     if (request.method === 'GET' && url.pathname === '/api/summary') {
-      const days = Number(url.searchParams.get('days') || 7);
-      if (![7, 30, 90].includes(days)) return reply(response, 400, { error: 'Invalid range' }, origin);
+      const days = Number(url.searchParams.get('days') ?? '7');
+      if (![0, 1, 7, 28].includes(days)) return reply(response, 400, { error: 'Invalid range' }, origin);
       await writeQueue;
       return reply(response, 200, await summary(days), origin);
     }

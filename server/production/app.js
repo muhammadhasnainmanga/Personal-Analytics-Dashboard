@@ -50,7 +50,7 @@ function tooManyEvents(origin) {
 async function getSummary(site, days) {
   const result = emptySummary(site);
   const [settings] = await db.select().from(control).where(eq(control.site, site)).limit(1);
-  const start = new Date(Math.max(Date.now() - days * 86400000, settings?.resetAt?.getTime() || 0));
+  const start = new Date(Math.max(days === 0 ? 0 : Date.now() - days * 86400000, settings?.resetAt?.getTime() || 0));
   const dimensions = site === 'portfolio'
     ? { type: events.type, page: events.page, resourceType: events.resourceType, resourceId: events.resourceId, profile: events.profile }
     : { type: events.type, page: events.page, resourceType: events.resourceType, profile: events.profile };
@@ -113,9 +113,13 @@ http.createServer(async (request, response) => {
 
   if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
+    const days = Number(url.searchParams.get('days') ?? '7');
+    if (![0, 1, 7, 28].includes(days)) return json(response, 400, { error: 'Invalid range' });
     if (url.pathname === '/api/link-counts' && request.method === 'GET') {
+      const filters = [eq(events.site, 'links'), eq(events.type, 'link_click')];
+      if (days !== 0) filters.push(gte(events.at, new Date(Date.now() - days * 86400000)));
       const rows = await db.select({ id: events.resourceId, total: count() })
-        .from(events).where(and(eq(events.site, 'links'), eq(events.type, 'link_click')))
+        .from(events).where(and(...filters))
         .groupBy(events.resourceId);
       return json(response, 200, { counts: Object.fromEntries(rows.map(row => [row.id, Number(row.total)])) });
     }
@@ -123,8 +127,7 @@ http.createServer(async (request, response) => {
     if (!['pastpaper', 'portfolio', 'barber', 'youtube'].includes(site)) return json(response, 400, { error: 'Invalid site' });
     if (url.pathname === '/api/summary' && request.method === 'GET') {
       if (site === 'youtube') return json(response, 200, await getYoutubeSummary());
-      const days = Number(url.searchParams.get('days') || 7);
-      return [7, 30, 90].includes(days) ? json(response, 200, await getSummary(site, days)) : json(response, 400, { error: 'Invalid range' });
+      return json(response, 200, await getSummary(site, days));
     }
     if (url.pathname === '/api/events' && request.method === 'DELETE') {
       if (site === 'youtube') return json(response, 400, { error: 'YouTube counts cannot be reset' });

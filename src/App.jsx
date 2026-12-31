@@ -22,6 +22,12 @@ const projects = [
   { id: 'safekitchen', label: 'SafeKitchen' },
 ];
 const contacts = ['Resume', 'Email', 'LinkedIn'];
+const dateRanges = [
+  { days: '1', label: '24 hours' },
+  { days: '7', label: '7 days' },
+  { days: '28', label: '28 days' },
+  { days: '0', label: 'Lifetime' },
+];
 
 function Icon({ name }) {
   const props = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
@@ -46,7 +52,8 @@ export default function App() {
     return ['pastpaper', 'portfolio', 'barber', 'youtube', 'links'].includes(requested) ? requested : 'pastpaper';
   });
   const workspace = navItems.find(item => item.id === site);
-  const [range, setRange] = useState('7 days');
+  const [range, setRange] = useState('7');
+  const rangeLabel = dateRanges.find(option => option.days === range)?.label || '7 days';
   const [data, setData] = useState(null);
   const [apiError, setApiError] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -109,7 +116,7 @@ export default function App() {
     const load = async () => {
       if (active) setFetching(true);
       try {
-        const response = await fetch(site === 'links' ? `${API_BASE}/api/links` : `${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`, { cache: 'no-store' });
+        const response = await fetch(site === 'links' ? `${API_BASE}/api/links?days=${range}` : `${API_BASE}/api/summary?site=${site}&days=${range}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('Summary unavailable');
         const next = await response.json();
         if (site === 'links') {
@@ -134,7 +141,7 @@ export default function App() {
     try {
       const response = await fetch(`${API_BASE}/api/events?site=${site}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Reset failed');
-      const fresh = await fetch(`${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`);
+      const fresh = await fetch(`${API_BASE}/api/summary?site=${site}&days=${range}`);
       if (!fresh.ok) throw new Error('Summary unavailable');
       setData(await fresh.json());
       setApiError(false);
@@ -204,13 +211,13 @@ export default function App() {
         <main className="content">
           <div className="page-heading">
             <div><h1>{site === 'links' ? 'Track your links' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : 'Current channel subscribers and total views for Top3 Horror.'}</p></div>
-            {!['youtube', 'links'].includes(site) && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{range}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{['7 days', '30 days', '90 days'].map(option => <button key={option} type="button" role="option" aria-selected={range === option} onClick={() => { setRange(option); setRangeOpen(false); }}>{option}{range === option && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>}
+            {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{rangeLabel}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{dateRanges.map(option => <button key={option.days} type="button" role="option" aria-selected={range === option.days} onClick={() => { setRange(option.days); setRangeOpen(false); }}>{option.label}{range === option.days && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>}
           </div>
 
           <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats. Check the API key on Azure.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
 
           <section className="metrics" aria-label="Summary metrics">
-            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', 'All time', data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube API rounded count' : 'Current public count', data?.subscribers], ['Total views', 'Channel lifetime', data?.totalViews]] : [['Total visits', `Last ${range}`, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
+            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube API rounded count' : 'Current public count', data?.subscribers], ['Total views', 'Channel lifetime', data?.totalViews]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
           </section>
 
           {site === 'pastpaper' && <><div className="section-grid">
@@ -233,7 +240,7 @@ export default function App() {
           {site === 'youtube' && <section className="panel events-panel" aria-labelledby="youtube-channel-title"><div className="section-header"><div><h2 id="youtube-channel-title">Top3 Horror</h2><p>Fetched directly from the YouTube Data API when this page opens, when you refresh, and every 30 seconds while visible. Counts may update later on YouTube.</p></div></div><a className="youtube-channel-link" href="https://www.youtube.com/@Top3_Horror" target="_blank" rel="noreferrer">Open channel ↗</a></section>}
           {site === 'links' && <div className="links-layout">
             <section className="panel link-create-panel" aria-labelledby="create-link-title"><div className="section-header"><div><h2 id="create-link-title">Add a link</h2><p>Use the new tracked URL wherever you want to count clicks.</p></div></div><form className="link-form" onSubmit={addLink}><label htmlFor="link-url">Destination URL</label><input id="link-url" type="url" placeholder="https://example.com/page" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} required maxLength={2000} /><label htmlFor="link-title">Heading <span>(optional)</span></label><input id="link-title" type="text" placeholder="Example: My latest project" value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={100} /><button type="submit" disabled={linkSaving}>{linkSaving ? 'Creating…' : 'Create tracked link'}</button><p role="status" className="link-message">{linkMessage}</p></form></section>
-            <section className="panel link-list-panel" aria-labelledby="link-list-title"><div className="section-header"><div><h2 id="link-list-title">Your links</h2><p>Click counts update when you refresh this page.</p></div></div><p role="status" className="link-action-message">{linkActionMessage}</p>{!data?.links?.length ? <p className="link-empty">No links yet. Add one to get started.</p> : <ul className="tracked-links">{data.links.map(link => <li key={link.id}><div className="link-details"><strong>{link.title || link.url}</strong>{link.title && <span className="link-destination">{link.url}</span>}<a href={link.trackedUrl} target="_blank" rel="noreferrer">{link.trackedUrl}</a></div><div className="link-count"><strong>{Number(link.clicks).toLocaleString()}</strong><span>clicks</span></div><div className="link-controls"><button type="button" className="link-copy" onClick={() => copyLink(link)}>{copiedId === link.id ? 'Copied' : 'Copy link'}</button><button type="button" className="link-delete" onClick={() => { setLinkDeleteError(''); setLinkToDelete(link); }}>Delete</button></div></li>)}</ul>}</section>
+            <section className="panel link-list-panel" aria-labelledby="link-list-title"><div className="section-header"><div><h2 id="link-list-title">Your links</h2><p>Click counts for {rangeLabel.toLowerCase()} update when you refresh this page.</p></div></div><p role="status" className="link-action-message">{linkActionMessage}</p>{!data?.links?.length ? <p className="link-empty">No links yet. Add one to get started.</p> : <ul className="tracked-links">{data.links.map(link => <li key={link.id}><div className="link-details"><strong>{link.title || link.url}</strong>{link.title && <span className="link-destination">{link.url}</span>}<a href={link.trackedUrl} target="_blank" rel="noreferrer">{link.trackedUrl}</a></div><div className="link-count"><strong>{Number(link.clicks).toLocaleString()}</strong><span>clicks</span></div><div className="link-controls"><button type="button" className="link-copy" onClick={() => copyLink(link)}>{copiedId === link.id ? 'Copied' : 'Copy link'}</button><button type="button" className="link-delete" onClick={() => { setLinkDeleteError(''); setLinkToDelete(link); }}>Delete</button></div></li>)}</ul>}</section>
           </div>}
           {linkToDelete && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-link-title"><h2 id="delete-link-title">Delete this tracked link?</h2><p><strong>{linkToDelete.title || linkToDelete.url}</strong> will disappear from the dashboard. People using its tracked URL will no longer reach the destination. This may take a short time everywhere.</p>{linkDeleteError && <p role="alert" className="link-delete-error">{linkDeleteError}</p>}<div><button type="button" onClick={() => setLinkToDelete(null)} disabled={linkDeleting}>Cancel</button><button type="button" className="link-delete-confirm" onClick={removeLink} disabled={linkDeleting}>{linkDeleting ? 'Deleting…' : 'Delete link'}</button></div></div></div>}
           {resetOpen && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset {workspace.label} counts?</h2><p>Visible counts will start again from zero. This cannot be undone in the dashboard.</p><div><button type="button" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button><button type="button" className="reset-confirm" onClick={reset} disabled={resetting}>{resetting ? 'Resetting…' : 'Reset counts'}</button></div></div></div>}

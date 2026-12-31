@@ -8,6 +8,7 @@ Past Paper, Portfolio and Barber analytics dashboard and collector API, with liv
 - One separate Azure Node Web App runs `server/production/app.js`. `POST /api/events` identifies the site from its allowed browser origin, validates the event and writes it directly to Neon. `GET /api/summary?site=...` reads aggregated counts; `DELETE /api/events?site=...` resets that site's visible counts. The read and reset routes require HTTP Basic authentication.
 - The React frontend is deployed to Cloudflare Pages. Its `/api/*` Pages Functions proxy to the Azure dashboard API using a Cloudflare secret. Protect the Pages application with Cloudflare Access before publishing the proxy.
 - The dashboard fetches on opening, refreshes every 30 seconds while visible and has a manual Refresh now button.
+- Past Paper, Portfolio, Barber and Tracked Links can show the last 24 hours, 7 days, 28 days or Lifetime. Lifetime respects any reset cutoff for the three websites. YouTube shows current channel totals without a date filter.
 - Reset sets a database cutoff timestamp. Older events are kept but excluded from visible counts.
 - On a Free F1 App Service plan, the backend can go idle. A cold start or a database outage may cause a tracking event to be missed; it must never hold up website navigation.
 

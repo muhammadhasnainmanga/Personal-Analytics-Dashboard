@@ -4,9 +4,9 @@ function unavailable() {
   return Response.json({ error: 'Links are not configured' }, { status: 503 });
 }
 
-async function counts(env) {
+async function counts(env, days) {
   if (!env.AZURE_DASHBOARD_API_URL || !env.DASHBOARD_API_PASSWORD) throw new Error('Proxy is not configured');
-  const response = await fetch(`${env.AZURE_DASHBOARD_API_URL.replace(/\/$/, '')}/api/link-counts`, {
+  const response = await fetch(`${env.AZURE_DASHBOARD_API_URL.replace(/\/$/, '')}/api/link-counts?days=${days}`, {
     headers: { Authorization: `Basic ${btoa(`dashboard:${env.DASHBOARD_API_PASSWORD}`)}` },
     cache: 'no-store',
   });
@@ -14,8 +14,10 @@ async function counts(env) {
   return (await response.json()).counts || {};
 }
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
   if (!env.LINKS_KV) return unavailable();
+  const days = new URL(request.url).searchParams.get('days') ?? '7';
+  if (!['0', '1', '7', '28'].includes(days)) return Response.json({ error: 'Invalid range' }, { status: 400 });
   try {
     const links = [];
     let cursor;
@@ -25,7 +27,7 @@ export async function onRequestGet({ env }) {
       links.push(...values.filter(Boolean));
       cursor = page.list_complete ? null : page.cursor;
     } while (cursor && links.length < 1000);
-    const totals = await counts(env);
+    const totals = await counts(env, days);
     return Response.json({ links: links.map(link => ({ ...link, trackedUrl: `${redirectBase}/${link.id}`, clicks: totals[link.id] || 0 })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), counts: totals }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Links list failed', error);
