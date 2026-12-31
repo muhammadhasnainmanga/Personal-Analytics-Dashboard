@@ -41,7 +41,7 @@ function MenuIcon() {
 export default function App() {
   const [site, setSite] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('site');
-    return ['pastpaper', 'portfolio', 'barber'].includes(requested) ? requested : 'pastpaper';
+    return ['pastpaper', 'portfolio', 'barber', 'youtube'].includes(requested) ? requested : 'pastpaper';
   });
   const workspace = navItems.find(item => item.id === site);
   const [range, setRange] = useState('7 days');
@@ -118,7 +118,7 @@ export default function App() {
     } catch { setApiError(true); }
     finally { setResetting(false); }
   };
-  const count = value => apiError || data == null ? '—' : (value ?? 0).toLocaleString();
+  const count = value => apiError || data == null || value == null ? '—' : Number(value).toLocaleString();
   return (
     <div className="shell">
       <button className={`mobile-scrim ${menuOpen ? 'is-visible' : ''}`} type="button" aria-label="Close navigation" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)} />
@@ -126,8 +126,8 @@ export default function App() {
         <div className="sidebar-head"><div className="brand"><span className="brand-mark">T</span><span className="brand-name">Tracker<span className="brand-light">Dashboard</span></span></div><button type="button" className="collapse-button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(value => { localStorage.setItem('sidebar-collapsed', String(!value)); return !value; })}><CollapseIcon collapsed={collapsed} /></button></div>
         <div className="nav-caption">WORKSPACES</div>
         <nav aria-label="Workspaces">
-          {navItems.map(item => <button key={item.label} className={`nav-item ${site === item.id ? 'active' : ''}`} type="button" disabled={item.id === 'youtube'} aria-label={item.label} title={collapsed ? item.label : undefined} aria-current={site === item.id ? 'page' : undefined} onClick={() => setSite(item.id)}>
-            <Icon name={item.icon} /><span className="nav-label">{item.label}</span>{item.id === 'youtube' && <span className="soon">Soon</span>}
+          {navItems.map(item => <button key={item.label} className={`nav-item ${site === item.id ? 'active' : ''}`} type="button" aria-label={item.label} title={collapsed ? item.label : undefined} aria-current={site === item.id ? 'page' : undefined} onClick={() => setSite(item.id)}>
+            <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
           </button>)}
         </nav>
         <div className="sidebar-bottom"><span className="status-dot" /> Awaiting connection</div>
@@ -141,14 +141,14 @@ export default function App() {
         </header>
         <main className="content">
           <div className="page-heading">
-            <div><h1>{workspace.label} activity</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : 'Visits to the public Home and Appointment pages.'}</p></div>
-            <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{range}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{['7 days', '30 days', '90 days'].map(option => <button key={option} type="button" role="option" aria-selected={range === option} onClick={() => { setRange(option); setRangeOpen(false); }}>{option}{range === option && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>
+            <div><h1>{workspace.label} activity</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : 'Current channel subscribers and total views for Top3 Horror.'}</p></div>
+            {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{range}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{['7 days', '30 days', '90 days'].map(option => <button key={option} type="button" role="option" aria-selected={range === option} onClick={() => { setRange(option); setRangeOpen(false); }}>{option}{range === option && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>}
           </div>
 
-          <div className="tracker-tools"><span role="status">{apiError ? 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button><button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button></div></div>
+          <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats. Check the API key on Azure.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{site !== 'youtube' && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
 
           <section className="metrics" aria-label="Summary metrics">
-            {[['Total visits', `Last ${range}`, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]].map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
+            {(site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube API rounded count' : 'Current public count', data?.subscribers], ['Total views', 'Channel lifetime', data?.totalViews]] : [['Total visits', `Last ${range}`, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
           </section>
 
           {site === 'pastpaper' && <><div className="section-grid">
@@ -168,6 +168,7 @@ export default function App() {
             <section className="panel categories-panel" aria-labelledby="projects-title"><div className="section-header"><div><h2 id="projects-title">Projects</h2><p>Project card and link clicks.</p></div></div><ul className="category-list">{projects.map(project => <li key={project.id}><div><strong>{project.label}</strong></div><span className="category-count">{count(data?.projects?.[project.id])}</span></li>)}</ul></section>
           </div>}
           {site === 'barber' && <section className="panel events-panel" aria-labelledby="barber-pages-title"><div className="section-header"><div><h2 id="barber-pages-title">Page visits</h2><p>Public pages only.</p></div></div><ul className="category-list page-list">{['Home', 'Appointment'].map(page => <li key={page}><div><strong>{page}</strong></div><span className="category-count">{count(data?.pages?.[page])}</span></li>)}</ul></section>}
+          {site === 'youtube' && <section className="panel events-panel" aria-labelledby="youtube-channel-title"><div className="section-header"><div><h2 id="youtube-channel-title">Top3 Horror</h2><p>Fetched directly from the YouTube Data API when this page opens, when you refresh, and every 30 seconds while visible. Counts may update later on YouTube.</p></div></div><a className="youtube-channel-link" href="https://www.youtube.com/@Top3_Horror" target="_blank" rel="noreferrer">Open channel ↗</a></section>}
           {resetOpen && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset {workspace.label} counts?</h2><p>Visible counts will start again from zero. This cannot be undone in the dashboard.</p><div><button type="button" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button><button type="button" className="reset-confirm" onClick={reset} disabled={resetting}>{resetting ? 'Resetting…' : 'Reset counts'}</button></div></div></div>}
         </main>
       </div>

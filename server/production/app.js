@@ -4,6 +4,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { and, count, eq, gte, max } from 'drizzle-orm';
 import { db } from './db.js';
 import { control, emptySummary, events, validateEvent } from './model.js';
+import { getYoutubeSummary } from './youtube.js';
 
 const port = Number(process.env.PORT || 4320);
 const password = process.env.DASHBOARD_PASSWORD;
@@ -112,12 +113,14 @@ http.createServer(async (request, response) => {
   if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
     const site = url.searchParams.get('site') || 'pastpaper';
-    if (!['pastpaper', 'portfolio', 'barber'].includes(site)) return json(response, 400, { error: 'Invalid site' });
+    if (!['pastpaper', 'portfolio', 'barber', 'youtube'].includes(site)) return json(response, 400, { error: 'Invalid site' });
     if (url.pathname === '/api/summary' && request.method === 'GET') {
+      if (site === 'youtube') return json(response, 200, await getYoutubeSummary());
       const days = Number(url.searchParams.get('days') || 7);
       return [7, 30, 90].includes(days) ? json(response, 200, await getSummary(site, days)) : json(response, 400, { error: 'Invalid range' });
     }
     if (url.pathname === '/api/events' && request.method === 'DELETE') {
+      if (site === 'youtube') return json(response, 400, { error: 'YouTube counts cannot be reset' });
       const now = new Date();
       await db.insert(control).values({ site, resetAt: now }).onConflictDoUpdate({ target: control.site, set: { resetAt: now } });
       return json(response, 200, { reset: true });
