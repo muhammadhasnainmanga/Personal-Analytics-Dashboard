@@ -59,6 +59,10 @@ export default function App() {
   const [linkSaving, setLinkSaving] = useState(false);
   const [linkMessage, setLinkMessage] = useState('');
   const [copiedId, setCopiedId] = useState('');
+  const [linkToDelete, setLinkToDelete] = useState(null);
+  const [linkDeleting, setLinkDeleting] = useState(false);
+  const [linkDeleteError, setLinkDeleteError] = useState('');
+  const [linkActionMessage, setLinkActionMessage] = useState('');
   const selectSite = nextSite => {
     if (nextSite === site) return;
     setData(null);
@@ -110,8 +114,9 @@ export default function App() {
         const next = await response.json();
         if (site === 'links') {
           const pending = JSON.parse(sessionStorage.getItem('pending-tracked-links') || '[]');
-          const missing = pending.filter(link => !next.links.some(saved => saved.id === link.id));
-          next.links = [...next.links, ...missing.map(link => ({ ...link, clicks: next.counts?.[link.id] || 0 }))].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+          const deleted = new Set(JSON.parse(sessionStorage.getItem('deleted-tracked-links') || '[]'));
+          const missing = pending.filter(link => !deleted.has(link.id) && !next.links.some(saved => saved.id === link.id));
+          next.links = [...next.links.filter(link => !deleted.has(link.id)), ...missing.map(link => ({ ...link, clicks: next.counts?.[link.id] || 0 }))].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
           sessionStorage.setItem('pending-tracked-links', JSON.stringify(missing));
         }
         if (active) { setData(next); setApiError(false); setLastFetched(new Date()); }
@@ -157,6 +162,23 @@ export default function App() {
   const copyLink = async link => {
     try { await navigator.clipboard.writeText(link.trackedUrl); setCopiedId(link.id); }
     catch { setLinkMessage('Copy failed. Select the tracked URL below to copy it.'); }
+  };
+  const removeLink = async () => {
+    if (!linkToDelete) return;
+    setLinkDeleting(true);
+    setLinkDeleteError('');
+    try {
+      const response = await fetch(`${API_BASE}/api/links?id=${linkToDelete.id}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Could not delete link. Please try again.');
+      const deleted = JSON.parse(sessionStorage.getItem('deleted-tracked-links') || '[]');
+      sessionStorage.setItem('deleted-tracked-links', JSON.stringify([...new Set([linkToDelete.id, ...deleted])].slice(0, 100)));
+      const pending = JSON.parse(sessionStorage.getItem('pending-tracked-links') || '[]');
+      sessionStorage.setItem('pending-tracked-links', JSON.stringify(pending.filter(link => link.id !== linkToDelete.id)));
+      setData(current => ({ ...current, links: current.links.filter(link => link.id !== linkToDelete.id) }));
+      setLinkActionMessage('Link deleted. Its tracked URL may take a moment to stop working everywhere.');
+      setLinkToDelete(null);
+    } catch (error) { setLinkDeleteError(error.message); }
+    finally { setLinkDeleting(false); }
   };
   const count = value => apiError || data == null || value == null ? '—' : Number(value).toLocaleString();
   return (
@@ -211,8 +233,9 @@ export default function App() {
           {site === 'youtube' && <section className="panel events-panel" aria-labelledby="youtube-channel-title"><div className="section-header"><div><h2 id="youtube-channel-title">Top3 Horror</h2><p>Fetched directly from the YouTube Data API when this page opens, when you refresh, and every 30 seconds while visible. Counts may update later on YouTube.</p></div></div><a className="youtube-channel-link" href="https://www.youtube.com/@Top3_Horror" target="_blank" rel="noreferrer">Open channel ↗</a></section>}
           {site === 'links' && <div className="links-layout">
             <section className="panel link-create-panel" aria-labelledby="create-link-title"><div className="section-header"><div><h2 id="create-link-title">Add a link</h2><p>Use the new tracked URL wherever you want to count clicks.</p></div></div><form className="link-form" onSubmit={addLink}><label htmlFor="link-url">Destination URL</label><input id="link-url" type="url" placeholder="https://example.com/page" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} required maxLength={2000} /><label htmlFor="link-title">Heading <span>(optional)</span></label><input id="link-title" type="text" placeholder="Example: My latest project" value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={100} /><button type="submit" disabled={linkSaving}>{linkSaving ? 'Creating…' : 'Create tracked link'}</button><p role="status" className="link-message">{linkMessage}</p></form></section>
-            <section className="panel link-list-panel" aria-labelledby="link-list-title"><div className="section-header"><div><h2 id="link-list-title">Your links</h2><p>Click counts update when you refresh this page.</p></div></div>{!data?.links?.length ? <p className="link-empty">No links yet. Add one to get started.</p> : <ul className="tracked-links">{data.links.map(link => <li key={link.id}><div className="link-details"><strong>{link.title || link.url}</strong>{link.title && <span className="link-destination">{link.url}</span>}<a href={link.trackedUrl} target="_blank" rel="noreferrer">{link.trackedUrl}</a></div><div className="link-count"><strong>{Number(link.clicks).toLocaleString()}</strong><span>clicks</span></div><button type="button" className="link-copy" onClick={() => copyLink(link)}>{copiedId === link.id ? 'Copied' : 'Copy link'}</button></li>)}</ul>}</section>
+            <section className="panel link-list-panel" aria-labelledby="link-list-title"><div className="section-header"><div><h2 id="link-list-title">Your links</h2><p>Click counts update when you refresh this page.</p></div></div><p role="status" className="link-action-message">{linkActionMessage}</p>{!data?.links?.length ? <p className="link-empty">No links yet. Add one to get started.</p> : <ul className="tracked-links">{data.links.map(link => <li key={link.id}><div className="link-details"><strong>{link.title || link.url}</strong>{link.title && <span className="link-destination">{link.url}</span>}<a href={link.trackedUrl} target="_blank" rel="noreferrer">{link.trackedUrl}</a></div><div className="link-count"><strong>{Number(link.clicks).toLocaleString()}</strong><span>clicks</span></div><div className="link-controls"><button type="button" className="link-copy" onClick={() => copyLink(link)}>{copiedId === link.id ? 'Copied' : 'Copy link'}</button><button type="button" className="link-delete" onClick={() => { setLinkDeleteError(''); setLinkToDelete(link); }}>Delete</button></div></li>)}</ul>}</section>
           </div>}
+          {linkToDelete && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-link-title"><h2 id="delete-link-title">Delete this tracked link?</h2><p><strong>{linkToDelete.title || linkToDelete.url}</strong> will disappear from the dashboard. People using its tracked URL will no longer reach the destination. This may take a short time everywhere.</p>{linkDeleteError && <p role="alert" className="link-delete-error">{linkDeleteError}</p>}<div><button type="button" onClick={() => setLinkToDelete(null)} disabled={linkDeleting}>Cancel</button><button type="button" className="link-delete-confirm" onClick={removeLink} disabled={linkDeleting}>{linkDeleting ? 'Deleting…' : 'Delete link'}</button></div></div></div>}
           {resetOpen && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset {workspace.label} counts?</h2><p>Visible counts will start again from zero. This cannot be undone in the dashboard.</p><div><button type="button" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button><button type="button" className="reset-confirm" onClick={reset} disabled={resetting}>{resetting ? 'Resetting…' : 'Reset counts'}</button></div></div></div>}
         </main>
       </div>

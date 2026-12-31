@@ -31,6 +31,8 @@ Link definitions live in the Cloudflare Workers KV namespace `personal-analytics
 
 Workers KV can take a short time to show a newly created link in every location. The dashboard keeps new links in the current browser session until the KV list catches up. A redirect opened before KV propagation may briefly return 404 in another region.
 
+Each link has a Delete action with a confirmation dialog. Deleting removes its destination from KV, so its tracked URL stops redirecting after edge propagation. The dashboard hides the link immediately and keeps it hidden during propagation. Historical click events remain in Neon but no longer appear in the links list or total.
+
 The Pages production KV binding must be present when the next GitHub deployment builds. The Worker source is in `link-redirect/worker.js`; deploy it separately when changing that file. The dashboard React build continues to deploy from the repository root to Cloudflare Pages, and the Node API continues to deploy from the same root to Azure. Do not put the redirect hostname behind dashboard Access, because shared links must be public.
 
 ## Local pilot

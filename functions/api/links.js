@@ -54,3 +54,16 @@ export async function onRequestPost({ request, env }) {
     return Response.json({ error: 'Could not save link' }, { status: 503 });
   }
 }
+
+export async function onRequestDelete({ request, env }) {
+  if (!env.LINKS_KV) return unavailable();
+  const id = new URL(request.url).searchParams.get('id');
+  if (!/^[a-f0-9]{16}$/.test(id || '')) return Response.json({ error: 'Invalid link' }, { status: 400 });
+  try {
+    await env.LINKS_KV.delete(`link:${id}`);
+    return Response.json({ deleted: true }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    console.error('Link delete failed', error);
+    return Response.json({ error: 'Could not delete link' }, { status: 503 });
+  }
+}
