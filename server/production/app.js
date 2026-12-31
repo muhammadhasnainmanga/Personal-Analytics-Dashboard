@@ -4,7 +4,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { and, count, eq, gte, max } from 'drizzle-orm';
 import { db } from './db.js';
 import { control, emptySummary, events, validateEvent } from './model.js';
-import { getYoutubeSummary } from './youtube.js';
+import { getYoutubeDashboardSummary } from './youtube-analytics.js';
+import { finishGoogleOAuth, startGoogleOAuth } from './youtube-oauth.js';
 
 const port = Number(process.env.PORT || 4320);
 const password = process.env.DASHBOARD_PASSWORD;
@@ -101,6 +102,18 @@ async function saveEvent(request, response, origin, site) {
 http.createServer(async (request, response) => {
   const url = new URL(request.url, `http://localhost:${port}`);
   if (request.method === 'GET' && url.pathname === '/health') return json(response, 200, { status: 'ok' });
+  if (request.method === 'GET' && url.pathname === '/auth/google/callback') {
+    let outcome = 'connected';
+    try {
+      if (url.searchParams.has('error')) outcome = 'denied';
+      else await finishGoogleOAuth(db, url.searchParams.get('code'), url.searchParams.get('state'));
+    } catch (error) {
+      console.error('Google OAuth callback failed', error);
+      outcome = 'failed';
+    }
+    response.writeHead(302, { Location: `https://dashboard.hasnainmanga.dev/?site=youtube&oauth=${outcome}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    return response.end();
+  }
 
   const origin = request.headers.origin;
   if (url.pathname === '/api/events' && request.method === 'POST') {
@@ -113,6 +126,13 @@ http.createServer(async (request, response) => {
 
   if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
+    if (url.pathname === '/api/youtube/connect' && request.method === 'POST') {
+      try { return json(response, 200, { authorizationUrl: await startGoogleOAuth(db) }); }
+      catch (error) {
+        console.error('YouTube connection start failed', error);
+        return json(response, 503, { error: 'Configure YouTube OAuth settings and the Neon integration table first' });
+      }
+    }
     const days = Number(url.searchParams.get('days') ?? '7');
     if (![0, 1, 7, 28].includes(days)) return json(response, 400, { error: 'Invalid range' });
     if (url.pathname === '/api/link-counts' && request.method === 'GET') {
@@ -126,7 +146,7 @@ http.createServer(async (request, response) => {
     const site = url.searchParams.get('site') || 'pastpaper';
     if (!['pastpaper', 'portfolio', 'barber', 'youtube'].includes(site)) return json(response, 400, { error: 'Invalid site' });
     if (url.pathname === '/api/summary' && request.method === 'GET') {
-      if (site === 'youtube') return json(response, 200, await getYoutubeSummary());
+      if (site === 'youtube') return json(response, 200, await getYoutubeDashboardSummary(db));
       return json(response, 200, await getSummary(site, days));
     }
     if (url.pathname === '/api/events' && request.method === 'DELETE') {

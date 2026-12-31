@@ -16,6 +16,13 @@ export const control = pgTable('tracker_control', {
   resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
 });
 
+export const integrations = pgTable('tracker_integrations', {
+  provider: text('provider').primaryKey(),
+  refreshTokenEncrypted: text('refresh_token_encrypted').notNull(),
+  channelId: text('channel_id').notNull(),
+  connectedAt: timestamp('connected_at', { withTimezone: true }).notNull(),
+});
+
 const types = new Set(['page_view', 'resource_open', 'resource_download', 'quiz_start', 'group_click', 'profile_click']);
 const pages = new Set(['Home', 'Papers', 'Books', 'Notes', 'Quiz', 'Developer']);
 const resources = new Set(['paper', 'book', 'note']);

@@ -56,6 +56,9 @@ export default function App() {
   const rangeLabel = dateRanges.find(option => option.days === range)?.label || '7 days';
   const [data, setData] = useState(null);
   const [apiError, setApiError] = useState(false);
+  const [youtubeConnecting, setYoutubeConnecting] = useState(false);
+  const [youtubeConnectError, setYoutubeConnectError] = useState('');
+  const [youtubeNotice] = useState(() => new URLSearchParams(window.location.search).get('oauth'));
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -82,6 +85,7 @@ export default function App() {
     const url = new URL(window.location.href);
     if (site === 'pastpaper') url.searchParams.delete('site');
     else url.searchParams.set('site', site);
+    url.searchParams.delete('oauth');
     window.history.replaceState(null, '', url);
     setResetOpen(false);
   }, [site]);
@@ -169,6 +173,21 @@ export default function App() {
     } catch { setApiError(true); }
     finally { setResetting(false); }
   };
+  const connectYoutube = async () => {
+    setYoutubeConnecting(true);
+    setYoutubeConnectError('');
+    try {
+      const response = await fetch(`${API_BASE}/api/youtube/connect`, { method: 'POST', cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not start YouTube connection');
+      const destination = new URL(result.authorizationUrl);
+      if (destination.protocol !== 'https:' || destination.hostname !== 'accounts.google.com') throw new Error('Invalid Google sign-in address');
+      window.location.assign(destination.href);
+    } catch (error) {
+      setYoutubeConnectError(error.message);
+      setYoutubeConnecting(false);
+    }
+  };
   const addLink = async event => {
     event.preventDefault();
     setLinkSaving(true);
@@ -230,14 +249,14 @@ export default function App() {
         </header>
         <main className="content">
           <div className="page-heading">
-            <div><h1>{site === 'links' ? 'Track your links' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : 'Current subscribers, total views and public-video comments for Top3 Horror.'}</p></div>
+            <div><h1>{site === 'links' ? 'Track your links' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : 'Current subscribers and channel lifetime views and comments for Top3 Horror.'}</p></div>
             {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button ref={rangeTriggerRef} className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => { window.clearTimeout(rangeCloseTimerRef.current); setRangeOpen(value => !value); }} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{rangeLabel}</span><span className="chevron" aria-hidden="true" /></button><div className={`range-options ${rangeOpen ? 'is-open' : ''}`} role="listbox" aria-label="Date range" aria-hidden={!rangeOpen} inert={!rangeOpen}>{dateRanges.map(option => <button key={option.days} type="button" role="option" tabIndex={rangeOpen ? 0 : -1} aria-selected={range === option.days} onClick={() => selectRange(option.days)}>{option.label}<span className="range-check" aria-hidden="true">✓</span></button>)}</div></div></div>}
           </div>
 
-          <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats. Check the API key on Azure.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
+          <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
 
           <section className={`metrics ${site === 'youtube' ? 'metrics-three' : ''}`} aria-label="Summary metrics">
-            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube API rounded count' : 'Current public count', data?.subscribers], ['Total views', 'Channel lifetime', data?.totalViews], ['Comments', 'On public channel videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
+            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'YouTube rounded count' : 'Current channel count', data?.subscribers], ['Total views', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Channel lifetime', data?.totalViews], ['Comments', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Public videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
           </section>
 
           {site === 'pastpaper' && <><div className="section-grid">
@@ -257,7 +276,7 @@ export default function App() {
             <section className="panel categories-panel" aria-labelledby="projects-title"><div className="section-header"><div><h2 id="projects-title">Projects</h2><p>Project card and link clicks.</p></div></div><ul className="category-list">{projects.map(project => <li key={project.id}><div><strong>{project.label}</strong></div><span className="category-count">{count(data?.projects?.[project.id])}</span></li>)}</ul></section>
           </div>}
           {site === 'barber' && <section className="panel events-panel" aria-labelledby="barber-pages-title"><div className="section-header"><div><h2 id="barber-pages-title">Page visits</h2><p>Public pages only.</p></div></div><ul className="category-list page-list">{['Home', 'Appointment'].map(page => <li key={page}><div><strong>{page}</strong></div><span className="category-count">{count(data?.pages?.[page])}</span></li>)}</ul></section>}
-          {site === 'youtube' && <section className="panel events-panel" aria-labelledby="youtube-channel-title"><div className="section-header"><div><h2 id="youtube-channel-title">Top3 Horror</h2><p>Subscribers and views are fetched when this page opens, on refresh, and every 30 seconds while visible. Public-video comments are refreshed at most once every 5 minutes to limit API requests; the last count stays visible if a refresh fails. YouTube may update its counts later.</p></div></div><a className="youtube-channel-link" href="https://www.youtube.com/@Top3_Horror" target="_blank" rel="noreferrer">Open channel ↗</a></section>}
+          {site === 'youtube' && <section className="panel events-panel" aria-labelledby="youtube-channel-title"><div className="section-header"><div><h2 id="youtube-channel-title">Top3 Horror</h2><p>{data?.source === 'analytics' ? 'Views and comments come from your channel’s YouTube Analytics report. YouTube processes these totals with a delay. Subscribers come from your channel’s current YouTube Data API statistics.' : 'Connect your channel to show its private Analytics totals. Until then, available public YouTube statistics are shown.'}</p></div></div><div className="youtube-actions"><a className="youtube-channel-link" href="https://www.youtube.com/@Top3_Horror" target="_blank" rel="noreferrer">Open channel ↗</a><button type="button" className="refresh-button" onClick={connectYoutube} disabled={youtubeConnecting}>{youtubeConnecting ? 'Opening Google…' : data?.analyticsConnected ? 'Reconnect YouTube' : 'Connect YouTube'}</button></div><p className="youtube-status" role="status">{youtubeConnectError || (youtubeNotice === 'connected' ? 'YouTube connected. Refresh if the latest totals are not visible yet.' : youtubeNotice === 'denied' ? 'Google access was declined. Connect again when ready.' : youtubeNotice === 'failed' ? 'Connection failed. Check Azure settings and use the Google account that owns this channel.' : data?.analyticsStatus === 'reconnect_required' ? 'Google access expired. Reconnect YouTube.' : data?.analyticsStatus === 'setup_required' ? 'Finish the Neon table and Azure OAuth settings, then connect YouTube.' : data?.analyticsStatus === 'unavailable' ? 'Analytics is temporarily unavailable. Public statistics may be shown.' : data?.analyticsConnected ? 'YouTube Analytics connected.' : '')}</p></section>}
           {site === 'links' && <div className="links-layout">
             <section className="panel link-create-panel" aria-labelledby="create-link-title"><div className="section-header"><div><h2 id="create-link-title">Add a link</h2><p>Use the new tracked URL wherever you want to count clicks.</p></div></div><form className="link-form" onSubmit={addLink}><label htmlFor="link-url">Destination URL</label><input id="link-url" type="url" placeholder="https://example.com/page" value={linkUrl} onChange={event => setLinkUrl(event.target.value)} required maxLength={2000} /><label htmlFor="link-title">Heading <span>(optional)</span></label><input id="link-title" type="text" placeholder="Example: My latest project" value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={100} /><button type="submit" disabled={linkSaving}>{linkSaving ? 'Creating…' : 'Create tracked link'}</button><p role="status" className="link-message">{linkMessage}</p></form></section>
             <section className="panel link-list-panel" aria-labelledby="link-list-title"><div className="section-header"><div><h2 id="link-list-title">Your links</h2><p>Click counts for {rangeLabel.toLowerCase()} update when you refresh this page.</p></div></div><p role="status" className="link-action-message">{linkActionMessage}</p>{!data?.links?.length ? <p className="link-empty">No links yet. Add one to get started.</p> : <ul className="tracked-links">{data.links.map(link => <li key={link.id}><div className="link-details"><strong>{link.title || link.url}</strong>{link.title && <span className="link-destination">{link.url}</span>}<a href={link.trackedUrl} target="_blank" rel="noreferrer">{link.trackedUrl}</a></div><div className="link-count"><strong>{Number(link.clicks).toLocaleString()}</strong><span>clicks</span></div><div className="link-controls"><button type="button" className="link-copy" onClick={() => copyLink(link)}>{copiedId === link.id ? 'Copied' : 'Copy link'}</button><button type="button" className="link-delete" onClick={() => { setLinkDeleteError(''); setLinkToDelete(link); }}>Delete</button></div></li>)}</ul>}</section>

@@ -100,6 +100,7 @@
 .profile-details .category-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:30px}
 .youtube-channel-link{display:inline-flex;align-items:center;min-height:44px;margin-top:14px;color:#1d4ed8;font-size:13px;font-weight:700;text-decoration:none}
 .youtube-channel-link:hover{text-decoration:underline}
+.youtube-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:14px}.youtube-actions .youtube-channel-link{margin-top:0}.youtube-status{margin:12px 0 0;color:#667085;font-size:12px;line-height:1.5}.youtube-status:empty{display:none}
 @media(max-width:640px){.profile-details .category-list{grid-template-columns:1fr}}
 
 .links-layout{display:grid;grid-template-columns:minmax(270px,.8fr) minmax(0,1.5fr);gap:22px;align-items:start}
