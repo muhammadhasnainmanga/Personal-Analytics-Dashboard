@@ -1,18 +1,28 @@
 import 'dotenv/config';
 import http from 'node:http';
-import path from 'node:path';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { and, count, eq, gte, max } from 'drizzle-orm';
 import { db } from './db.js';
-import { control, emptySummary, events } from './model.js';
+import { control, emptySummary, events, validateEvent } from './model.js';
 
-const port = Number(process.env.PORT || 4321);
+const port = Number(process.env.PORT || 4320);
 const password = process.env.DASHBOARD_PASSWORD;
+const allowedOrigins = new Set((process.env.TRACKER_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
+const eventLimit = 240;
+let eventWindowStarted = Date.now();
+let eventWindowCount = 0;
+
 if (!password) throw new Error('DASHBOARD_PASSWORD is required');
-const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+if (!allowedOrigins.size) throw new Error('TRACKER_ORIGINS is required');
+
+function json(response, status, body, origin) {
+  response.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    ...(allowedOrigins.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
+  });
+  response.end(JSON.stringify(body));
+}
 
 function authorized(request) {
   const header = request.headers.authorization || '';
@@ -25,9 +35,14 @@ function authorized(request) {
   } catch { return false; }
 }
 
-function json(response, status, data) {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  response.end(JSON.stringify(data));
+function tooManyEvents() {
+  const now = Date.now();
+  if (now - eventWindowStarted >= 60000) {
+    eventWindowStarted = now;
+    eventWindowCount = 0;
+  }
+  eventWindowCount += 1;
+  return eventWindowCount > eventLimit;
 }
 
 async function getSummary(days) {
@@ -54,13 +69,33 @@ async function getSummary(days) {
   return result;
 }
 
-http.createServer(async (request, response) => {
-  if (request.method === 'GET' && request.url === '/health') return json(response, 200, { status: 'ok' });
-  if (!authorized(request)) {
-    response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Tracker Dashboard"', 'Cache-Control': 'no-store' });
-    return response.end('Sign in required');
+async function saveEvent(request, response, origin) {
+  let body = '';
+  for await (const chunk of request) {
+    body += chunk;
+    if (Buffer.byteLength(body) > 2048) return json(response, 413, { error: 'Event too large' }, origin);
   }
+  let input;
+  try { input = JSON.parse(body); } catch { return json(response, 400, { error: 'Invalid JSON' }, origin); }
+  const event = validateEvent(input);
+  if (!event) return json(response, 400, { error: 'Invalid event' }, origin);
+  await db.insert(events).values(event);
+  return json(response, 202, { saved: true }, origin);
+}
+
+http.createServer(async (request, response) => {
   const url = new URL(request.url, `http://localhost:${port}`);
+  if (request.method === 'GET' && url.pathname === '/health') return json(response, 200, { status: 'ok' });
+
+  const origin = request.headers.origin;
+  if (url.pathname === '/api/events' && request.method === 'POST') {
+    if (!allowedOrigins.has(origin)) return json(response, 403, { error: 'Origin not allowed' });
+    if (tooManyEvents()) return json(response, 429, { error: 'Too many events' }, origin);
+    try { return await saveEvent(request, response, origin); }
+    catch (error) { console.error('Event save failed', error); return json(response, 503, { error: 'Event unavailable' }, origin); }
+  }
+
+  if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
     if (url.pathname === '/api/summary' && request.method === 'GET') {
       const days = Number(url.searchParams.get('days') || 7);
@@ -71,14 +106,9 @@ http.createServer(async (request, response) => {
       await db.insert(control).values({ site: 'pastpaper', resetAt: now }).onConflictDoUpdate({ target: control.site, set: { resetAt: now } });
       return json(response, 200, { reset: true });
     }
-    if (request.method !== 'GET' || url.pathname.startsWith('/api/')) return json(response, 404, { error: 'Not found' });
-    const requested = path.resolve(dist, `.${url.pathname}`);
-    const file = requested.startsWith(`${dist}${path.sep}`) && path.extname(requested) ? requested : path.join(dist, 'index.html');
-    const content = await readFile(file);
-    response.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': file.endsWith('index.html') ? 'no-store' : 'public, max-age=31536000, immutable' });
-    return response.end(content);
+    return json(response, 404, { error: 'Not found' });
   } catch (error) {
-    console.error('Dashboard error', error);
+    console.error('Dashboard API failed', error);
     return json(response, 503, { error: 'Dashboard data unavailable' });
   }
-}).listen(port, () => console.log(`Dashboard listening on ${port}`));
+}).listen(port, () => console.log(`Tracker API listening on ${port}`));
