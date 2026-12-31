@@ -108,6 +108,12 @@ export default function App() {
         const response = await fetch(site === 'links' ? `${API_BASE}/api/links` : `${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('Summary unavailable');
         const next = await response.json();
+        if (site === 'links') {
+          const pending = JSON.parse(sessionStorage.getItem('pending-tracked-links') || '[]');
+          const missing = pending.filter(link => !next.links.some(saved => saved.id === link.id));
+          next.links = [...next.links, ...missing.map(link => ({ ...link, clicks: next.counts?.[link.id] || 0 }))].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+          sessionStorage.setItem('pending-tracked-links', JSON.stringify(missing));
+        }
         if (active) { setData(next); setApiError(false); setLastFetched(new Date()); }
       } catch { if (active) setApiError(true); }
       finally { if (active) setFetching(false); }
@@ -140,9 +146,11 @@ export default function App() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not add link');
       setData(current => ({ links: [result.link, ...(current?.links || [])] }));
+      const pending = JSON.parse(sessionStorage.getItem('pending-tracked-links') || '[]');
+      sessionStorage.setItem('pending-tracked-links', JSON.stringify([result.link, ...pending].slice(0, 50)));
       setLinkTitle('');
       setLinkUrl('');
-      setLinkMessage('Link created. Copy its tracked URL to share it.');
+      setLinkMessage('Link created. Copy its tracked URL to share it. It may take a moment to work everywhere.');
     } catch (error) { setLinkMessage(error.message); }
     finally { setLinkSaving(false); }
   };

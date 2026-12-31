@@ -26,7 +26,7 @@ export async function onRequestGet({ env }) {
       cursor = page.list_complete ? null : page.cursor;
     } while (cursor && links.length < 1000);
     const totals = await counts(env);
-    return Response.json({ links: links.map(link => ({ ...link, trackedUrl: `${redirectBase}/${link.id}`, clicks: totals[link.id] || 0 })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ links: links.map(link => ({ ...link, trackedUrl: `${redirectBase}/${link.id}`, clicks: totals[link.id] || 0 })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), counts: totals }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Links list failed', error);
     return Response.json({ error: 'Links unavailable' }, { status: 503 });
