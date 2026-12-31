@@ -1,6 +1,6 @@
 # Personal Analytics Dashboard
 
-Past Paper analytics dashboard and collector. Portfolio, Barber and YouTube remain future work.
+Past Paper analytics dashboard and collector API. Portfolio, Barber and YouTube remain future work.
 
 ## Production architecture
 
@@ -15,9 +15,9 @@ Create the Neon tables using the SQL supplied separately in chat. Put `DATABASE_
 
 Deploy this repository's root directory as the dashboard Azure Node app. Connect the `main` branch of `muhammadhasnainmanga/Personal-Analytics-Dashboard` in Deployment Center. Azure's startup command is `npm start` (or leave it empty when App Service detects the `start` script). The backend uses Azure's `PORT` environment variable. Do not select `dist`, `server`, or the Past Paper repository as the deployment directory. No Storage Account or Azure Queue is needed.
 
-In Cloudflare Pages set the build command to `npm run build` and output directory to `dist`. Configure `AZURE_DASHBOARD_API_URL`, `CF_ACCESS_DOMAIN`, and `CF_ACCESS_AUD` as Pages Function variables and `DASHBOARD_API_PASSWORD` as a Pages Function secret. The secret must match the Azure dashboard app's `DASHBOARD_PASSWORD`. The `/api/*` middleware validates the Cloudflare Access JWT before proxying, including on Pages preview hostnames. Also protect the Pages hostname with Cloudflare Access so the UI itself stays private.
+The Cloudflare Pages project `hasnainmanga-tracker` connects this repository's `main` branch with root directory `.`, build command `npm run build`, and output directory `dist`. It serves `dashboard.hasnainmanga.dev`, with `hasnainmanga-tracker.pages.dev` as the fallback. Both hostnames share one Cloudflare Access application allowing the account owner's email. Pages production variables include `AZURE_DASHBOARD_API_URL=https://tracker-h4dchebycjdhguf7.eastasia-01.azurewebsites.net`, `CF_ACCESS_DOMAIN`, and `CF_ACCESS_AUD`. Add `DASHBOARD_API_PASSWORD` as a Pages Function secret; it must match the Azure dashboard app's `DASHBOARD_PASSWORD`. The `/api/*` middleware validates the Cloudflare Access JWT before proxying. Preview deployments are disabled.
 
-The Past Paper production build needs `VITE_TRACKER_ENDPOINT` set to this Azure Web App's `https://<app-name>.azurewebsites.net/api/events` URL. Its browser tracking does not wait for the API before navigating. No Past Paper deployment is needed until the backend and dashboard are verified.
+The Past Paper production frontend is deployed separately on Cloudflare and points to this Azure Web App's `/api/events` endpoint. `VITE_TRACKER_ENDPOINT` can override that URL at build time if the tracker app is moved. Its browser tracking does not wait for the API before navigating. The Past Paper Azure API and database remain separate from the tracker.
 
 ## Local pilot
 
