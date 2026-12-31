@@ -4,6 +4,18 @@ import { getGoogleAccessToken, getYoutubeIntegration } from './youtube-oauth.js'
 const analyticsTtlMs = 15 * 60 * 1000;
 let reportCache = { channelId: null, through: null, value: null, expiresAt: 0, pending: null };
 
+async function apiErrorDetail(response) {
+  try {
+    const body = await response.json();
+    const detail = body.error?.message || body.error?.errors?.[0]?.reason || body.error_description || body.error || '';
+    return String(detail).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 220);
+  } catch { return ''; }
+}
+
+function apiError(label, response, detail) {
+  return new Error(`${label} returned ${response.status}${detail ? `: ${detail}` : ''}`);
+}
+
 function processedThrough() {
   return new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
 }
@@ -35,7 +47,7 @@ export async function getYoutubeAnalyticsMetrics(accessToken, channelId, request
     const response = await request(reportUrl, {
       headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) throw new Error(`YouTube Analytics returned ${response.status}`);
+    if (!response.ok) throw apiError('YouTube Analytics', response, await apiErrorDetail(response));
     const report = await response.json();
     const headers = (report.columnHeaders || []).map(column => column.name);
     const row = report.rows?.[0] || [];
@@ -58,7 +70,7 @@ export async function getYoutubeAnalyticsMetrics(accessToken, channelId, request
 let videosCache = { channelId: null, value: null, expiresAt: 0, pending: null };
 async function youtubeJson(url, accessToken, request) {
   const response = await request(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`YouTube video report returned ${response.status}`);
+  if (!response.ok) throw apiError('YouTube video report', response, await apiErrorDetail(response));
   return response.json();
 }
 export async function getYoutubeVideos(accessToken, channelId, request = fetch) {
@@ -115,7 +127,7 @@ async function currentSubscribers(accessToken, channelId, request) {
   const response = await request(url, {
     headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new Error(`YouTube channel statistics returned ${response.status}`);
+  if (!response.ok) throw apiError('YouTube channel statistics', response, await apiErrorDetail(response));
   const count = (await response.json()).items?.[0]?.statistics?.subscriberCount;
   if (count == null) return null;
   const subscribers = Number(count);
@@ -139,10 +151,11 @@ export async function getYoutubeDashboardSummary(db, provider = 'youtube', reque
     ]);
     let videos = [];
     let videosUnavailable = false;
+    let videosError = '';
     try { videos = await getYoutubeVideos(accessToken, integration.channelId, request); }
-    catch (error) { console.error('YouTube video analytics unavailable', error); videosUnavailable = true; }
+    catch (error) { console.error('YouTube video analytics unavailable', error); videosUnavailable = true; videosError = error instanceof Error ? error.message : 'Unknown video analytics error'; }
     return {
-      subscribers, totalViews: analytics.totalViews, totalComments: analytics.totalComments, lifetimeWatchHours: analytics.lifetimeWatchHours, videos, videosUnavailable,
+      subscribers, totalViews: analytics.totalViews, totalComments: analytics.totalComments, lifetimeWatchHours: analytics.lifetimeWatchHours, videos, videosUnavailable, videosError,
       analyticsThrough: analytics.through, analyticsConnected: true, analyticsStatus: 'connected',
       source: 'analytics', subscriberCountRounded: subscribers !== null && subscribers >= 1000,
       fetchedAt: new Date().toISOString(),
@@ -150,8 +163,9 @@ export async function getYoutubeDashboardSummary(db, provider = 'youtube', reque
   } catch (error) {
     console.error('YouTube Analytics unavailable', error);
     const status = /Google token exchange returned (400|401)/.test(error.message) ? 'reconnect_required' : 'unavailable';
-    if (provider !== 'youtube') return { analyticsConnected: false, analyticsStatus: status, source: 'none', videos: [], videosUnavailable: false };
+    const analyticsError = error instanceof Error ? error.message : 'Unknown YouTube Analytics error';
+    if (provider !== 'youtube') return { analyticsConnected: false, analyticsStatus: status, analyticsError, source: 'none', videos: [], videosUnavailable: false };
     const fallback = await publicFallback(status, request);
-    return { ...fallback, analyticsConnected: status === 'unavailable' };
+    return { ...fallback, analyticsConnected: status === 'unavailable', analyticsError };
   }
 }
