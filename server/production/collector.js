@@ -2,6 +2,7 @@ import 'dotenv/config';
 import http from 'node:http';
 import { validateEvent } from './model.js';
 import { queue } from './queue.js';
+import { startWorker } from './worker.js';
 
 const port = Number(process.env.PORT || 4320);
 const allowedOrigins = new Set((process.env.TRACKER_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
@@ -35,3 +36,4 @@ http.createServer(async (request, response) => {
     return answer(response, 503, { error: 'Collector unavailable' }, origin);
   }
 }).listen(port, () => console.log(`Collector listening on ${port}`));
+startWorker();

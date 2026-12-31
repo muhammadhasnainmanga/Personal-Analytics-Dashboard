@@ -5,12 +5,14 @@ Past Paper analytics dashboard and collector. Portfolio, Barber and YouTube rema
 ## Production architecture
 
 - `server/production/collector.js` accepts selected Past Paper events and enqueues them in Azure Queue Storage.
-- `server/production/worker.js` drains up to 32 events per batch every 15 seconds and inserts them into Neon. Event IDs prevent retry duplicates.
+- The collector app runs `server/production/worker.js` alongside the HTTP endpoint. It drains up to 32 events per batch every 15 seconds and inserts them into Neon. Event IDs prevent retry duplicates.
 - `server/production/dashboard.js` serves the React dashboard from Azure, reads aggregated counts from the same Neon database and protects the UI with HTTP Basic authentication.
 - The dashboard fetches on opening, refreshes every 30 seconds while visible and has a manual Refresh now button.
 - Reset sets a database cutoff timestamp. Older events are kept but excluded from visible counts, including events that were still queued when reset was pressed.
 
 Create the Neon tables using the SQL supplied separately in chat. Put `DATABASE_URL`, `AZURE_STORAGE_CONNECTION_STRING`, `TRACKER_ORIGINS` and `DASHBOARD_PASSWORD` in the appropriate Azure app settings. Do not put these credentials in the frontend build or Git.
+
+Deploy this repository as two Azure Node apps: collector startup command `npm run start:collector`, and dashboard build/start commands `npm run build` then `npm run start:dashboard`. Keep the collector app running continuously so its queue worker can flush events. Both apps use the same Neon database; only the collector needs Azure Storage Queue access.
 
 The Past Paper Cloudflare build needs `VITE_TRACKER_ENDPOINT` set to the Azure collector's `/api/events` URL. Its browser tracking does not wait for the collector before navigating.
 

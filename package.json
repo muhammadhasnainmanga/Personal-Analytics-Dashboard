@@ -7,7 +7,6 @@
     "dev": "vite --host 127.0.0.1",
     "dev:api": "node server/index.js",
     "start:collector": "node server/production/collector.js",
-    "start:worker": "node server/production/worker.js",
     "start:dashboard": "node server/production/dashboard.js",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1"
