@@ -126,13 +126,13 @@ export default function App() {
     reducedMotion.addEventListener('change', configure);
     return () => { reducedMotion.removeEventListener('change', configure); scroller?.destroy(); };
   }, []);
+  const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     if (!menuOpen || !window.matchMedia('(max-width: 640px)').matches) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previous; };
   }, [menuOpen]);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeRef = useRef(null);
