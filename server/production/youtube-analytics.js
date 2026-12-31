@@ -30,7 +30,7 @@ export async function getYoutubeAnalyticsMetrics(accessToken, channelId, request
   const pending = (async () => {
     const reportUrl = new URL('https://youtubeanalytics.googleapis.com/v2/reports');
     for (const [key, value] of Object.entries({
-      ids: 'channel==MINE', startDate: '2005-01-01', endDate: through, metrics: 'views,comments',
+      ids: 'channel==MINE', startDate: '2005-01-01', endDate: through, metrics: 'views,comments,estimatedMinutesWatched',
     })) reportUrl.searchParams.set(key, value);
     const response = await request(reportUrl, {
       headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000),
@@ -46,13 +46,63 @@ export async function getYoutubeAnalyticsMetrics(accessToken, channelId, request
       if (!Number.isSafeInteger(value) || value < 0) throw new Error(`YouTube Analytics ${name} is invalid`);
       return value;
     };
-    const value = { totalViews: read('views'), totalComments: read('comments') };
+    const value = { totalViews: read('views'), totalComments: read('comments'), lifetimeWatchHours: read('estimatedMinutesWatched') / 60 };
     reportCache.value = value;
     reportCache.expiresAt = Date.now() + analyticsTtlMs;
     return { ...value, through };
   })().finally(() => { if (reportCache.pending === pending) reportCache.pending = null; });
   reportCache = { channelId, through, value: null, expiresAt: 0, pending };
   return pending;
+}
+
+let videosCache = { channelId: null, value: null, expiresAt: 0, pending: null };
+async function youtubeJson(url, accessToken, request) {
+  const response = await request(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`YouTube video report returned ${response.status}`);
+  return response.json();
+}
+export async function getYoutubeVideos(accessToken, channelId, request = fetch) {
+  if (videosCache.channelId === channelId && videosCache.value && Date.now() < videosCache.expiresAt) return videosCache.value;
+  if (videosCache.channelId === channelId && videosCache.pending) return videosCache.pending;
+  const pending = (async () => {
+    const channelUrl = new URL('https://www.googleapis.com/youtube/v3/channels');
+    channelUrl.searchParams.set('part', 'contentDetails'); channelUrl.searchParams.set('id', channelId);
+    const channel = await youtubeJson(channelUrl, accessToken, request);
+    const uploadsId = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploadsId) throw new Error('Uploads playlist unavailable');
+    const ids = [];
+    let pageToken = '';
+    do {
+      const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+      url.searchParams.set('part', 'contentDetails'); url.searchParams.set('playlistId', uploadsId); url.searchParams.set('maxResults', '50');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const page = await youtubeJson(url, accessToken, request);
+      ids.push(...(page.items || []).map(item => item.contentDetails?.videoId).filter(Boolean));
+      pageToken = page.nextPageToken || '';
+    } while (pageToken);
+    const details = new Map();
+    for (let i = 0; i < ids.length; i += 50) {
+      const url = new URL('https://www.googleapis.com/youtube/v3/videos');
+      url.searchParams.set('part', 'snippet,statistics,contentDetails'); url.searchParams.set('id', ids.slice(i, i + 50).join(','));
+      for (const video of (await youtubeJson(url, accessToken, request)).items || []) details.set(video.id, video);
+    }
+    const metrics = new Map();
+    for (let i = 0; i < ids.length; i += 200) {
+      const url = new URL('https://youtubeanalytics.googleapis.com/v2/reports');
+      for (const [key, value] of Object.entries({ ids: 'channel==MINE', startDate: '2005-01-01', endDate: processedThrough(), dimensions: 'video', filters: `video==${ids.slice(i, i + 200).join(',')}`, metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,subscribersGained', maxResults: '200' })) url.searchParams.set(key, value);
+      const report = await youtubeJson(url, accessToken, request);
+      const headers = (report.columnHeaders || []).map(col => col.name);
+      for (const row of report.rows || []) metrics.set(row[headers.indexOf('video')], Object.fromEntries(headers.map((h, n) => [h, row[n]])));
+    }
+    return ids.map(id => {
+      const video = details.get(id); const m = metrics.get(id) || {};
+      return video && { id, title: video.snippet?.title || 'Untitled video', thumbnail: video.snippet?.thumbnails?.medium?.url || video.snippet?.thumbnails?.default?.url || '', publishedAt: video.snippet?.publishedAt, views: Number(m.views ?? video.statistics?.viewCount ?? 0), watchHours: Number(m.estimatedMinutesWatched ?? 0) / 60, averageViewDuration: Number(m.averageViewDuration ?? 0), averageViewPercentage: Number(m.averageViewPercentage ?? 0), likes: Number(m.likes ?? video.statistics?.likeCount ?? 0), comments: Number(m.comments ?? video.statistics?.commentCount ?? 0), subscribersGained: Number(m.subscribersGained ?? 0) };
+    }).filter(Boolean);
+  })().finally(() => { if (videosCache.pending === pending) videosCache.pending = null; });
+  videosCache = { channelId, value: null, expiresAt: 0, pending };
+  const value = await pending;
+  videosCache = { channelId, value, expiresAt: Date.now() + analyticsTtlMs, pending: null };
+  return value;
 }
 
 async function currentSubscribers(accessToken, channelId, request) {
@@ -80,12 +130,13 @@ export async function getYoutubeDashboardSummary(db, request = fetch) {
   if (!integration) return publicFallback('connect_required', request);
   try {
     const accessToken = await getGoogleAccessToken(integration, request);
-    const [analytics, subscribers] = await Promise.all([
+    const [analytics, subscribers, videos] = await Promise.all([
       getYoutubeAnalyticsMetrics(accessToken, integration.channelId, request),
       currentSubscribers(accessToken, integration.channelId, request),
+      getYoutubeVideos(accessToken, integration.channelId, request),
     ]);
     return {
-      subscribers, totalViews: analytics.totalViews, totalComments: analytics.totalComments,
+      subscribers, totalViews: analytics.totalViews, totalComments: analytics.totalComments, lifetimeWatchHours: analytics.lifetimeWatchHours, videos,
       analyticsThrough: analytics.through, analyticsConnected: true, analyticsStatus: 'connected',
       source: 'analytics', subscriberCountRounded: subscribers !== null && subscribers >= 1000,
       fetchedAt: new Date().toISOString(),
