@@ -142,9 +142,10 @@
 .link-create-panel,.link-list-panel{border-radius:16px}
 .link-form input,.link-form button,.link-copy,.link-delete,.reset-dialog button{border-radius:9px}
 .metrics{border:1px solid rgb(255 255 255 / .1);box-shadow:0 8px 24px rgb(15 23 42 / .1)}
+.events-panel{border:0;border-top:1px solid rgb(15 23 42 / .13);border-radius:0;background:transparent;box-shadow:none;padding:22px 0 0}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
-  .metric,.panel,.youtube-video-card{transition:transform .17s ease-out,border-color .17s ease-out,box-shadow .17s ease-out}
-  .youtube-video-card:hover,.youtube-video-card:focus-within,.panel:hover,.panel:focus-within{transform:translateY(-3px);border-color:rgb(29 78 216 / .2);box-shadow:0 13px 28px rgb(15 23 42 / .09),0 3px 7px rgb(15 23 42 / .04)}
+  .metric,.panel:not(.events-panel),.youtube-video-card{transition:transform .17s ease-out,border-color .17s ease-out,box-shadow .17s ease-out}
+  .youtube-video-card:hover,.youtube-video-card:focus-within,.panel:not(.events-panel):hover,.panel:not(.events-panel):focus-within{transform:translateY(-3px);border-color:rgb(29 78 216 / .2);box-shadow:0 13px 28px rgb(15 23 42 / .09),0 3px 7px rgb(15 23 42 / .04)}
   .metric:hover,.metric:focus-within{border-color:rgb(255 255 255 / .2)}
   .youtube-video-cover>img{transition:transform .38s cubic-bezier(.2,.75,.25,1)}
   .youtube-video-card:not(.is-expanded):hover .youtube-video-cover>img,.youtube-video-card:not(.is-expanded):focus-within .youtube-video-cover>img{transform:scale(1.04)}
