@@ -46,6 +46,30 @@ function MenuIcon() {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
 }
 
+function AnimatedNumber({ value, compact = false }) {
+  const target = Number(value);
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (!Number.isFinite(target)) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(target); return; }
+    let frame;
+    const started = performance.now();
+    const from = 0;
+    const duration = 720;
+    const step = now => {
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setShown(from + (target - from) * eased);
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return compact
+    ? new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(shown)
+    : Math.round(shown).toLocaleString();
+}
+
 export default function App() {
   const [site, setSite] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('site');
@@ -257,7 +281,7 @@ export default function App() {
           <div className="tracker-tools"><span role="status">{apiError ? site === 'youtube' ? 'Could not fetch YouTube stats.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
 
           <section className={`metrics ${site === 'youtube' ? 'metrics-three' : ''}`} aria-label="Summary metrics">
-            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'Rounded by YouTube' : 'Current channel count', data?.subscribers], ['Lifetime watch hours', 'YouTube Analytics', data?.lifetimeWatchHours], ['Total views', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Channel lifetime', data?.totalViews], ['Comments', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Public videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{label === 'Subscribers' && data?.subscriberCountRounded && value != null ? new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value) : count(value)}</strong><span>{hint}</span></div>)}
+            {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site === 'youtube' ? [['Subscribers', data?.subscriberCountRounded ? 'Rounded by YouTube' : 'Current channel count', data?.subscribers], ['Lifetime watch hours', 'YouTube Analytics', data?.lifetimeWatchHours], ['Total views', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Channel lifetime', data?.totalViews], ['Comments', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Public videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{apiError || data == null || value == null ? '—' : <AnimatedNumber value={value} compact={label === 'Subscribers' && data?.subscriberCountRounded} />}</strong><span>{hint}</span></div>)}
           </section>
 
           {site === 'pastpaper' && <><div className="section-grid">
