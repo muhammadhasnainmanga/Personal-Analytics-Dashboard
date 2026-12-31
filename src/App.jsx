@@ -43,8 +43,8 @@ function CollapseIcon({ collapsed }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /><path d={collapsed ? 'm14 9 3 3-3 3' : 'm17 9-3 3 3 3'} /></svg>;
 }
 
-function MenuIcon() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
+function MenuIcon({ open }) {
+  return <svg className={`menu-glyph ${open ? 'is-open' : ''}`} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path className="menu-line menu-line-top" d="M4 7h16" /><path className="menu-line menu-line-middle" d="M4 12h16" /><path className="menu-line menu-line-bottom" d="M4 17h16" /></svg>;
 }
 
 function AnimatedNumber({ value, compact = false }) {
@@ -126,6 +126,12 @@ export default function App() {
     reducedMotion.addEventListener('change', configure);
     return () => { reducedMotion.removeEventListener('change', configure); scroller?.destroy(); };
   }, []);
+  useEffect(() => {
+    if (!menuOpen || !window.matchMedia('(max-width: 640px)').matches) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [menuOpen]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -269,7 +275,7 @@ export default function App() {
 
       <div className="workspace">
         <header className="topbar">
-          <button className="menu-button" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MenuIcon /></button>
+          <button className="menu-button" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MenuIcon open={menuOpen} /></button>
           <div className="breadcrumb">Workspaces <span>/</span> <strong>{workspace.label}</strong></div>
           <span className="topbar-label">{apiError ? 'Analytics unavailable' : data ? 'Analytics connected' : 'Connecting to analytics'}</span>
         </header>

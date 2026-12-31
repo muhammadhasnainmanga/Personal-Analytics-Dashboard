@@ -148,3 +148,34 @@
 }
 @media(prefers-reduced-motion:reduce){.youtube-video-card,.youtube-video-cover>img,.youtube-video-cover>button,.youtube-video-close{transition:none!important;animation:none!important}}
 
+/* Menu motion: keep the existing menu geometry and colors unchanged. */
+@media(prefers-reduced-motion:no-preference){
+  .menu-glyph .menu-line{transform-box:fill-box;transform-origin:center;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .12s ease}
+  .menu-glyph.is-open .menu-line-top{transform:translateY(5px) rotate(45deg)}
+  .menu-glyph.is-open .menu-line-middle{opacity:0;transform:scaleX(.55)}
+  .menu-glyph.is-open .menu-line-bottom{transform:translateY(-5px) rotate(-45deg)}
+  .nav-item{transition:background-color .18s ease,color .18s ease}
+  .nav-item .icon,.nav-item svg{transition:transform .18s cubic-bezier(.22,1,.36,1)}
+  .nav-item:hover:not(:disabled) .icon,.nav-item:hover:not(:disabled) svg,
+  .nav-item:focus-visible:not(:disabled) .icon,.nav-item:focus-visible:not(:disabled) svg{transform:translateX(2px)}
+  .collapse-button svg{transition:transform .2s cubic-bezier(.22,1,.36,1)}
+  .sidebar-collapsed .collapse-button svg{transform:rotate(180deg)}
+  .range-options.is-open button{animation:range-option-enter .18s cubic-bezier(.22,1,.36,1) both}
+  .range-options.is-open button:nth-child(2){animation-delay:.025s}
+  .range-options.is-open button:nth-child(3){animation-delay:.05s}
+  .range-options.is-open button:nth-child(4){animation-delay:.075s}
+  @keyframes range-option-enter{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+}
+@media(max-width:640px) and (prefers-reduced-motion:no-preference){
+  .sidebar.sidebar-open .nav-item{animation:drawer-item-enter .2s cubic-bezier(.22,1,.36,1) both}
+  .sidebar.sidebar-open .nav-item:nth-child(2){animation-delay:.025s}
+  .sidebar.sidebar-open .nav-item:nth-child(3){animation-delay:.05s}
+  .sidebar.sidebar-open .nav-item:nth-child(4){animation-delay:.075s}
+  .sidebar.sidebar-open .nav-item:nth-child(5){animation-delay:.1s}
+  .sidebar.sidebar-open .nav-item:nth-child(6){animation-delay:.125s}
+  @keyframes drawer-item-enter{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
+}
+@media(prefers-reduced-motion:reduce){
+  .menu-glyph .menu-line,.nav-item,.nav-item .icon,.nav-item svg,.collapse-button svg{transition:none!important;animation:none!important}
+}
+
