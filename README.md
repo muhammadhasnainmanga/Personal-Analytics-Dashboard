@@ -1,27 +1,29 @@
 # Personal Analytics Dashboard
 
-Past Paper analytics dashboard and collector API. Portfolio, Barber and YouTube remain future work.
+Past Paper, Portfolio and Barber analytics dashboard and collector API. YouTube remains future work.
 
 ## Production architecture
 
-- The Past Paper site remains on its existing hosting. Its browser sends selected events without waiting for the analytics response.
-- One separate Azure Node Web App runs `server/production/app.js`. `POST /api/events` validates an event and writes it directly to Neon. `GET /api/summary` reads aggregated counts; `DELETE /api/events` resets the visible counts. The read and reset routes require HTTP Basic authentication.
+- All three websites remain on their existing hosting. Their browsers send selected events without waiting for the analytics response.
+- One separate Azure Node Web App runs `server/production/app.js`. `POST /api/events` identifies the site from its allowed browser origin, validates the event and writes it directly to Neon. `GET /api/summary?site=...` reads aggregated counts; `DELETE /api/events?site=...` resets that site's visible counts. The read and reset routes require HTTP Basic authentication.
 - The React frontend is deployed to Cloudflare Pages. Its `/api/*` Pages Functions proxy to the Azure dashboard API using a Cloudflare secret. Protect the Pages application with Cloudflare Access before publishing the proxy.
 - The dashboard fetches on opening, refreshes every 30 seconds while visible and has a manual Refresh now button.
 - Reset sets a database cutoff timestamp. Older events are kept but excluded from visible counts.
-- On a Free F1 App Service plan, the backend can go idle. A cold start or a database outage may cause a tracking event to be missed; it must never hold up Past Paper navigation.
+- On a Free F1 App Service plan, the backend can go idle. A cold start or a database outage may cause a tracking event to be missed; it must never hold up website navigation.
 
-Create the Neon tables using the SQL supplied separately in chat. Put `DATABASE_URL`, `TRACKER_ORIGINS` and `DASHBOARD_PASSWORD` in the dashboard Azure Web App's Environment variables > App settings. Do not put these credentials in the frontend build or Git. The public event endpoint validates payloads, allows only configured browser origins, and caps requests at 240 per minute per app process. Browser origins are not proof that an event came from a real visitor.
+Use the existing Neon `tracker_events` and `tracker_control` tables; Portfolio and Barber need no schema change. Put `DATABASE_URL` and `DASHBOARD_PASSWORD` in the dashboard Azure Web App's Environment variables > App settings. `TRACKER_ORIGINS` is no longer used. Do not put these credentials in the frontend build or Git. The public event endpoint validates payloads, maps the three browser origins to their sites, and caps requests at 240 per minute per origin per app process. Browser origins are not proof that an event came from a real visitor.
 
 Deploy this repository's root directory as the dashboard Azure Node app. Connect the `main` branch of `muhammadhasnainmanga/Personal-Analytics-Dashboard` in Deployment Center. Azure's startup command is `npm start` (or leave it empty when App Service detects the `start` script). The backend uses Azure's `PORT` environment variable. Do not select `dist`, `server`, or the Past Paper repository as the deployment directory. No Storage Account or Azure Queue is needed.
 
 The Cloudflare Pages project `hasnainmanga-tracker` connects this repository's `main` branch with root directory `.`, build command `npm run build`, and output directory `dist`. It serves `dashboard.hasnainmanga.dev`, with `hasnainmanga-tracker.pages.dev` as the fallback. Both hostnames share one Cloudflare Access application allowing the account owner's email. Pages production variables include `AZURE_DASHBOARD_API_URL=https://tracker-h4dchebycjdhguf7.eastasia-01.azurewebsites.net`, `CF_ACCESS_DOMAIN`, and `CF_ACCESS_AUD`. Add `DASHBOARD_API_PASSWORD` as a Pages Function secret; it must match the Azure dashboard app's `DASHBOARD_PASSWORD`. The `/api/*` middleware validates the Cloudflare Access JWT before proxying. Preview deployments are disabled.
 
-The Past Paper production frontend is deployed separately on Cloudflare and points to this Azure Web App's `/api/events` endpoint. `VITE_TRACKER_ENDPOINT` can override that URL at build time if the tracker app is moved. Its browser tracking does not wait for the API before navigating. The Past Paper Azure API and database remain separate from the tracker.
+Each production frontend points to this Azure Web App's `/api/events` endpoint. The Past Paper frontend's `VITE_TRACKER_ENDPOINT` can override that URL at build time if the tracker app is moved. Browser tracking does not wait for the API before navigating. The Past Paper and Barber Azure APIs and databases remain separate from the tracker.
+
+Portfolio tracks Home visits, Resume, Email and LinkedIn clicks, and clicks on the Past Paper, Barber Appointment and SafeKitchen project cards or links. Barber tracks only public Home and Appointment page visits; it does not track admin pages or booking details. The dashboard uses the same layout for each site and keeps reset counts separate per site.
 
 ## Local pilot
 
-The original local pilot remains available and does not need Neon or Azure.
+The original Past Paper local pilot remains available and does not need Neon or Azure. Portfolio and Barber summaries use the production API after deployment.
 
 ## Run it
 

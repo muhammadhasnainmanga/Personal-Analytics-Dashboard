@@ -3,10 +3,10 @@ import Lenis from 'lenis';
 const API_BASE = import.meta.env.PROD ? '' : 'http://127.0.0.1:4317';
 
 const navItems = [
-  { label: 'Past Paper', icon: 'paper', active: true },
-  { label: 'Portfolio', icon: 'portfolio' },
-  { label: 'Barber', icon: 'barber' },
-  { label: 'YouTube', icon: 'youtube' },
+  { id: 'pastpaper', label: 'Past Paper', icon: 'paper' },
+  { id: 'portfolio', label: 'Portfolio', icon: 'portfolio' },
+  { id: 'barber', label: 'Barber', icon: 'barber' },
+  { id: 'youtube', label: 'YouTube', icon: 'youtube' },
 ];
 
 const pages = ['Home', 'Papers', 'Books', 'Notes', 'Quiz', 'Developer'];
@@ -15,6 +15,12 @@ const resources = [
   { name: 'Books', detail: 'Open and download clicks' },
   { name: 'Notes', detail: 'Open and download clicks' },
 ];
+const projects = [
+  { id: 'pastpaper', label: 'Past Paper' },
+  { id: 'barber', label: 'Barber Appointment' },
+  { id: 'safekitchen', label: 'SafeKitchen' },
+];
+const contacts = ['Resume', 'Email', 'LinkedIn'];
 
 function Icon({ name }) {
   const props = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
@@ -33,6 +39,11 @@ function MenuIcon() {
 }
 
 export default function App() {
+  const [site, setSite] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('site');
+    return ['pastpaper', 'portfolio', 'barber'].includes(requested) ? requested : 'pastpaper';
+  });
+  const workspace = navItems.find(item => item.id === site);
   const [range, setRange] = useState('7 days');
   const [data, setData] = useState(null);
   const [apiError, setApiError] = useState(false);
@@ -41,6 +52,13 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [fetching, setFetching] = useState(false);
   const [lastFetched, setLastFetched] = useState(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (site === 'pastpaper') url.searchParams.delete('site');
+    else url.searchParams.set('site', site);
+    window.history.replaceState(null, '', url);
+    setResetOpen(false);
+  }, [site]);
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let scroller;
@@ -70,10 +88,11 @@ export default function App() {
   }, []);
   useEffect(() => {
     let active = true;
+    setData(null);
     const load = async () => {
       if (active) setFetching(true);
       try {
-        const response = await fetch(`${API_BASE}/api/summary?days=${parseInt(range, 10)}`, { cache: 'no-store' });
+        const response = await fetch(`${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('Summary unavailable');
         const next = await response.json();
         if (active) { setData(next); setApiError(false); setLastFetched(new Date()); }
@@ -85,13 +104,14 @@ export default function App() {
     const onVisible = () => { if (!document.hidden) load(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [range, refreshKey]);
+  }, [site, range, refreshKey]);
   const reset = async () => {
     setResetting(true);
     try {
-      const response = await fetch(`${API_BASE}/api/events`, { method: 'DELETE' });
+      const response = await fetch(`${API_BASE}/api/events?site=${site}`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Reset failed');
-      const fresh = await fetch(`${API_BASE}/api/summary?days=${parseInt(range, 10)}`);
+      const fresh = await fetch(`${API_BASE}/api/summary?site=${site}&days=${parseInt(range, 10)}`);
+      if (!fresh.ok) throw new Error('Summary unavailable');
       setData(await fresh.json());
       setApiError(false);
       setResetOpen(false);
@@ -106,8 +126,8 @@ export default function App() {
         <div className="sidebar-head"><div className="brand"><span className="brand-mark">T</span><span className="brand-name">Tracker<span className="brand-light">Dashboard</span></span></div><button type="button" className="collapse-button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(value => { localStorage.setItem('sidebar-collapsed', String(!value)); return !value; })}><CollapseIcon collapsed={collapsed} /></button></div>
         <div className="nav-caption">WORKSPACES</div>
         <nav aria-label="Workspaces">
-          {navItems.map(item => <button key={item.label} className={`nav-item ${item.active ? 'active' : ''}`} type="button" disabled={!item.active} aria-label={item.label} title={collapsed ? item.label : undefined} aria-current={item.active ? 'page' : undefined}>
-            <Icon name={item.icon} /><span className="nav-label">{item.label}</span>{!item.active && <span className="soon">Soon</span>}
+          {navItems.map(item => <button key={item.label} className={`nav-item ${site === item.id ? 'active' : ''}`} type="button" disabled={item.id === 'youtube'} aria-label={item.label} title={collapsed ? item.label : undefined} aria-current={site === item.id ? 'page' : undefined} onClick={() => setSite(item.id)}>
+            <Icon name={item.icon} /><span className="nav-label">{item.label}</span>{item.id === 'youtube' && <span className="soon">Soon</span>}
           </button>)}
         </nav>
         <div className="sidebar-bottom"><span className="status-dot" /> Awaiting connection</div>
@@ -116,22 +136,22 @@ export default function App() {
       <div className="workspace">
         <header className="topbar">
           <button className="menu-button" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MenuIcon /></button>
-          <div className="breadcrumb">Workspaces <span>/</span> <strong>Past Paper</strong></div>
+          <div className="breadcrumb">Workspaces <span>/</span> <strong>{workspace.label}</strong></div>
           <span className="topbar-label">{apiError ? 'Analytics unavailable' : data ? 'Analytics connected' : 'Connecting to analytics'}</span>
         </header>
         <main className="content">
           <div className="page-heading">
-            <div><h1>Past Paper activity</h1><p className="intro">Page visits and study actions, grouped by what students use.</p></div>
+            <div><h1>{workspace.label} activity</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : 'Visits to the public Home and Appointment pages.'}</p></div>
             <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => setRangeOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{range}</span><span className="chevron" aria-hidden="true" /></button>{rangeOpen && <div className="range-options" role="listbox" aria-label="Date range">{['7 days', '30 days', '90 days'].map(option => <button key={option} type="button" role="option" aria-selected={range === option} onClick={() => { setRange(option); setRangeOpen(false); }}>{option}{range === option && <span aria-hidden="true">✓</span>}</button>)}</div>}</div></div>
           </div>
 
           <div className="tracker-tools"><span role="status">{apiError ? 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button><button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button></div></div>
 
           <section className="metrics" aria-label="Summary metrics">
-            {[['Total visits', `Last ${range}`, data?.totalVisits], ['Tracked actions', 'Resources and links', data?.totalActions]].map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
+            {[['Total visits', `Last ${range}`, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]].map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{count(value)}</strong><span>{hint}</span></div>)}
           </section>
 
-          <div className="section-grid">
+          {site === 'pastpaper' && <><div className="section-grid">
             <section className="panel activity-panel" aria-labelledby="activity-title">
               <div className="section-header"><div><h2 id="activity-title">Page visits</h2><p>Each main page has its own count.</p></div></div>
               <ul className="category-list page-list">{pages.map(page => <li key={page}><div><strong>{page}</strong></div><span className="category-count">{count(data?.pages?.[page])}</span></li>)}</ul>
@@ -142,8 +162,13 @@ export default function App() {
             </section>
           </div>
 
-          <section className="panel events-panel" aria-labelledby="events-title"><div className="section-header"><div><h2 id="events-title">Other actions</h2><p>Quiz starts and outgoing links.</p></div></div><ul className="category-list other-list"><li><div><strong>Quiz starts</strong><span>Start Quiz button</span></div><span className="category-count">{count(data?.quizStarts)}</span></li><li><div><strong>WhatsApp group</strong><span>Group link clicks</span></div><span className="category-count">{count(data?.groupClicks)}</span></li><li><div><strong>Profile links</strong><span>GitHub, LinkedIn and others</span></div><span className="category-count">{count(data && Object.values(data.profiles).reduce((a, b) => a + b, 0))}</span></li></ul><details className="profile-details"><summary>Profile link breakdown</summary><ul className="category-list">{Object.entries(data?.profiles || {}).map(([name, value]) => <li key={name}><div><strong>{name}</strong></div><span className="category-count">{count(value)}</span></li>)}</ul></details></section>
-          {resetOpen && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset Past Paper counts?</h2><p>Visible counts will start again from zero. This cannot be undone in the dashboard.</p><div><button type="button" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button><button type="button" className="reset-confirm" onClick={reset} disabled={resetting}>{resetting ? 'Resetting…' : 'Reset counts'}</button></div></div></div>}
+          <section className="panel events-panel" aria-labelledby="events-title"><div className="section-header"><div><h2 id="events-title">Other actions</h2><p>Quiz starts and outgoing links.</p></div></div><ul className="category-list other-list"><li><div><strong>Quiz starts</strong><span>Start Quiz button</span></div><span className="category-count">{count(data?.quizStarts)}</span></li><li><div><strong>WhatsApp group</strong><span>Group link clicks</span></div><span className="category-count">{count(data?.groupClicks)}</span></li><li><div><strong>Profile links</strong><span>GitHub, LinkedIn and others</span></div><span className="category-count">{count(data && Object.values(data.profiles).reduce((a, b) => a + b, 0))}</span></li></ul><details className="profile-details"><summary>Profile link breakdown</summary><ul className="category-list">{Object.entries(data?.profiles || {}).map(([name, value]) => <li key={name}><div><strong>{name}</strong></div><span className="category-count">{count(value)}</span></li>)}</ul></details></section></>}
+          {site === 'portfolio' && <div className="section-grid">
+            <section className="panel activity-panel" aria-labelledby="contacts-title"><div className="section-header"><div><h2 id="contacts-title">Contact actions</h2><p>Clicks on your contact links.</p></div></div><ul className="category-list page-list">{contacts.map(name => <li key={name}><div><strong>{name}</strong></div><span className="category-count">{count(data?.contacts?.[name])}</span></li>)}</ul></section>
+            <section className="panel categories-panel" aria-labelledby="projects-title"><div className="section-header"><div><h2 id="projects-title">Projects</h2><p>Project card and link clicks.</p></div></div><ul className="category-list">{projects.map(project => <li key={project.id}><div><strong>{project.label}</strong></div><span className="category-count">{count(data?.projects?.[project.id])}</span></li>)}</ul></section>
+          </div>}
+          {site === 'barber' && <section className="panel events-panel" aria-labelledby="barber-pages-title"><div className="section-header"><div><h2 id="barber-pages-title">Page visits</h2><p>Public pages only.</p></div></div><ul className="category-list page-list">{['Home', 'Appointment'].map(page => <li key={page}><div><strong>{page}</strong></div><span className="category-count">{count(data?.pages?.[page])}</span></li>)}</ul></section>}
+          {resetOpen && <div className="reset-overlay" role="presentation"><div className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset {workspace.label} counts?</h2><p>Visible counts will start again from zero. This cannot be undone in the dashboard.</p><div><button type="button" onClick={() => setResetOpen(false)} disabled={resetting}>Cancel</button><button type="button" className="reset-confirm" onClick={reset} disabled={resetting}>{resetting ? 'Resetting…' : 'Reset counts'}</button></div></div></div>}
         </main>
       </div>
     </div>
