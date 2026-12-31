@@ -14,6 +14,7 @@ function answer(response, status, body, origin) {
 }
 
 http.createServer(async (request, response) => {
+  if (request.method === 'GET' && request.url === '/health') return answer(response, 200, { status: 'ok' });
   const origin = request.headers.origin;
   if (!allowedOrigins.has(origin)) return answer(response, 403, { error: 'Origin not allowed' }, origin);
   if (request.method === 'OPTIONS') {

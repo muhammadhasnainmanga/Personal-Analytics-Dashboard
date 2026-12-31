@@ -55,6 +55,7 @@ async function getSummary(days) {
 }
 
 http.createServer(async (request, response) => {
+  if (request.method === 'GET' && request.url === '/health') return json(response, 200, { status: 'ok' });
   if (!authorized(request)) {
     response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Tracker Dashboard"', 'Cache-Control': 'no-store' });
     return response.end('Sign in required');
