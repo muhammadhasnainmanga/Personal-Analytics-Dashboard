@@ -285,7 +285,7 @@ export default function App() {
             </section>
             <section className="youtube-video-grid" aria-label="Channel Shorts">
               {data?.videosUnavailable && <p className="youtube-video-error" role="status">Shorts analytics could not be fetched. Refresh to retry.</p>}
-              {(data?.videos || []).filter(video => video.durationSeconds > 0 && video.durationSeconds <= 180).map(video => {
+              {(data?.videos || []).filter(video => (video.durationSeconds == null || video.durationSeconds <= 180)).map(video => {
                 const expanded = youtubeExpandedVideos.has(video.id);
                 return <article className={`youtube-video-card ${expanded ? 'is-expanded' : ''}`} key={video.id}>
                   <div className="youtube-video-cover">
