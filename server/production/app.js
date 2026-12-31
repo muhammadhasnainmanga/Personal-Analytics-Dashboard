@@ -104,16 +104,32 @@ http.createServer(async (request, response) => {
   if (request.method === 'GET' && url.pathname === '/health') return json(response, 200, { status: 'ok' });
   if (request.method === 'GET' && url.pathname === '/auth/google/callback') {
     let outcome = 'connected';
+    let oauthError = '';
     try {
-      if (url.searchParams.has('error')) outcome = 'denied';
+      if (url.searchParams.has('error')) {
+        outcome = 'denied';
+        oauthError = `Google authorization was denied (${url.searchParams.get('error')}). Grant the requested read-only YouTube permissions and reconnect.`;
+      }
       else outcome = await finishGoogleOAuth(db, url.searchParams.get('code'), url.searchParams.get('state'));
     } catch (error) {
       console.error('Google OAuth callback failed', error);
       outcome = 'failed';
+      oauthError = error instanceof Error ? error.message : 'Unknown Google OAuth callback error';
     }
-    const site = outcome === 'youtube2' ? 'youtube2' : 'youtube';
+    let site = outcome === 'youtube2' ? 'youtube2' : 'youtube';
+    if (outcome === 'failed' || outcome === 'denied') {
+      try {
+        const stateValue = url.searchParams.get('state')?.split('.')[0];
+        const requestedProvider = JSON.parse(Buffer.from(stateValue || '', 'base64url').toString('utf8')).provider;
+        if (requestedProvider === 'youtube2') site = 'youtube2';
+      } catch { /* Keep the default YouTube section for malformed state. */ }
+    }
     const oauthStatus = outcome === 'youtube' || outcome === 'youtube2' ? 'connected' : outcome;
-    response.writeHead(302, { Location: `https://dashboard.hasnainmanga.dev/?site=${site}&oauth=${oauthStatus}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    const destination = new URL('https://dashboard.hasnainmanga.dev/');
+    destination.searchParams.set('site', site);
+    destination.searchParams.set('oauth', oauthStatus);
+    if (oauthError) destination.searchParams.set('oauth_error', oauthError.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240));
+    response.writeHead(302, { Location: destination.href, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     return response.end();
   }
 

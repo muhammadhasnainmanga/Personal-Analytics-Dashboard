@@ -85,6 +85,7 @@ export default function App() {
   const [youtubeExpandedVideos, setYoutubeExpandedVideos] = useState(() => new Set());
   const [youtubeConnectError, setYoutubeConnectError] = useState('');
   const [youtubeNotice] = useState(() => new URLSearchParams(window.location.search).get('oauth'));
+  const [youtubeOAuthError] = useState(() => new URLSearchParams(window.location.search).get('oauth_error') || '');
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -112,6 +113,7 @@ export default function App() {
     if (site === 'pastpaper') url.searchParams.delete('site');
     else url.searchParams.set('site', site);
     url.searchParams.delete('oauth');
+    url.searchParams.delete('oauth_error');
     window.history.replaceState(null, '', url);
     setResetOpen(false);
   }, [site]);
@@ -312,7 +314,7 @@ export default function App() {
             <section className="panel events-panel" aria-labelledby="youtube-channel-title">
               <div className="section-header"><div><h2 id="youtube-channel-title">{site === 'youtube2' ? 'Islamic Audios 23' : 'Top3 Horror'}</h2><p>Channel lifetime totals and Shorts analytics from YouTube. Recent analytics can take a few days to process.</p></div></div>
               <div className="youtube-actions"><a className="youtube-channel-link" href={`https://www.youtube.com/@${site === 'youtube2' ? 'IslamicAudios23' : 'Top3_Horror'}`} target="_blank" rel="noreferrer">Open channel ↗</a><button type="button" className="refresh-button" onClick={connectYoutube} disabled={youtubeConnecting}>{youtubeConnecting ? 'Opening Google…' : data?.analyticsConnected ? 'Reconnect YouTube' : 'Connect YouTube'}</button></div>
-              <p className="youtube-status" role="status">{data?.analyticsConnected ? 'YouTube Analytics connected.' : 'Connect your channel to show private analytics.'}</p>
+              <p className={`youtube-status ${youtubeConnectError || youtubeOAuthError || youtubeNotice === 'denied' ? 'is-error' : ''}`} role="status">{youtubeConnectError || youtubeOAuthError || (youtubeNotice === 'denied' ? 'Google authorization was denied. Allow the requested YouTube read-only permissions and reconnect.' : data?.analyticsConnected ? 'YouTube Analytics connected.' : 'Connect your channel to show private analytics.')}</p>
             </section>
             <section className="youtube-video-grid" aria-label="Channel Shorts">
               {data?.videosUnavailable && <p className="youtube-video-error" role="status">Shorts analytics could not be fetched. Refresh to retry.</p>}

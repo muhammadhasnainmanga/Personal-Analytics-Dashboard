@@ -54,7 +54,14 @@ async function googleToken(body, request = fetch) {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(body), signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new Error(`Google token exchange returned ${response.status}`);
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const result = await response.json();
+      detail = result.error_description || result.error?.message || result.error || '';
+    } catch { /* Keep the HTTP status when Google does not return JSON. */ }
+    throw new Error(`Google token exchange returned ${response.status}${detail ? `: ${String(detail).slice(0, 180)}` : ''}`);
+  }
   return response.json();
 }
 
@@ -63,7 +70,14 @@ async function googleChannel(params, accessToken, request = fetch) {
   url.searchParams.set('part', 'id');
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   const response = await request(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`YouTube channel check returned ${response.status}`);
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const result = await response.json();
+      detail = result.error?.message || result.error?.errors?.[0]?.reason || '';
+    } catch { /* Keep the HTTP status when YouTube does not return JSON. */ }
+    throw new Error(`YouTube channel check returned ${response.status}${detail ? `: ${String(detail).slice(0, 180)}` : ''}`);
+  }
   return (await response.json()).items || [];
 }
 
