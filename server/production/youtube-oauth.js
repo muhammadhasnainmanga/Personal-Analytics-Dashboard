@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEq
 import { eq } from 'drizzle-orm';
 import { integrations } from './model.js';
 
-const provider = 'youtube';
+const channels = { youtube: { handle: 'Top3_Horror', title: 'Top3 Horror' }, youtube2: { handle: 'IslamicAudios23', title: 'Islamic Audios 23' } };
 const scope = 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.readonly';
 const expectedHandle = 'Top3_Horror';
 const stateLifetimeMs = 10 * 60 * 1000;
@@ -67,15 +67,16 @@ async function googleChannel(params, accessToken, request = fetch) {
   return (await response.json()).items || [];
 }
 
-export async function getYoutubeIntegration(db) {
+export async function getYoutubeIntegration(db, provider = 'youtube') {
   const [row] = await db.select().from(integrations).where(eq(integrations.provider, provider)).limit(1);
   return row || null;
 }
 
-export async function startGoogleOAuth(db) {
+export async function startGoogleOAuth(db, provider = 'youtube') {
+  if (!channels[provider]) throw new Error('Unknown YouTube channel');
   const { clientId, redirectUri, key } = config();
   await db.select({ provider: integrations.provider }).from(integrations).limit(1);
-  const value = Buffer.from(JSON.stringify({ time: Date.now(), nonce: randomBytes(16).toString('hex') })).toString('base64url');
+  const value = Buffer.from(JSON.stringify({ time: Date.now(), nonce: randomBytes(16).toString('hex'), provider })).toString('base64url');
   const state = `${value}.${signState(value, key)}`;
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   for (const [name, value] of Object.entries({
@@ -90,16 +91,19 @@ export async function finishGoogleOAuth(db, code, state, request = fetch) {
   if (typeof state !== 'string' || !verifyState(state, key) || typeof code !== 'string' || code.length > 2048) {
     throw new Error('Google authorization state is invalid or expired');
   }
+  const stateData = JSON.parse(Buffer.from(state.split('.')[0], 'base64url').toString('utf8'));
+  const provider = stateData.provider;
+  if (!channels[provider]) throw new Error('OAuth state has an unknown channel');
   const token = await googleToken({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' }, request);
   if (!token.access_token || !token.refresh_token) throw new Error('Google did not return offline access');
   const granted = new Set(String(token.scope || '').split(' '));
   if (!scope.split(' ').every(item => granted.has(item))) throw new Error('Required YouTube read-only access was not granted');
   const [owned, target] = await Promise.all([
     googleChannel({ mine: 'true' }, token.access_token, request),
-    googleChannel({ forHandle: expectedHandle }, token.access_token, request),
+    googleChannel({ forHandle: channels[provider].handle }, token.access_token, request),
   ]);
   const channelId = target[0]?.id;
-  if (!channelId || !owned.some(item => item.id === channelId)) throw new Error('The selected Google account does not own Top3 Horror');
+  if (!channelId || !owned.some(item => item.id === channelId)) throw new Error(`The selected Google account does not own ${channels[provider].title}`);
   const now = new Date();
   const refreshTokenEncrypted = encryptToken(token.refresh_token, key);
   await db.insert(integrations).values({
@@ -109,7 +113,7 @@ export async function finishGoogleOAuth(db, code, state, request = fetch) {
     set: { refreshTokenEncrypted, channelId, connectedAt: now },
   });
   accessCache = { encrypted: null, token: null, expiresAt: 0, pending: null };
-  return channelId;
+  return provider;
 }
 
 export async function getGoogleAccessToken(integration, request = fetch) {

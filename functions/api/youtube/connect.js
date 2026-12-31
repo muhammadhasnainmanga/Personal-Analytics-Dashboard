@@ -1,9 +1,10 @@
-export async function onRequestPost({ env }) {
+export async function onRequestPost({ env, request }) {
   if (!env.AZURE_DASHBOARD_API_URL || !env.DASHBOARD_API_PASSWORD) {
     return Response.json({ error: 'Dashboard proxy is not configured' }, { status: 503 });
   }
   try {
-    const response = await fetch(`${env.AZURE_DASHBOARD_API_URL.replace(/\/$/, '')}/api/youtube/connect`, {
+    const channel = new URL(request.url).searchParams.get('channel') === 'youtube2' ? 'youtube2' : 'youtube';
+    const response = await fetch(`${env.AZURE_DASHBOARD_API_URL.replace(/\/$/, '')}/api/youtube/connect?channel=${channel}`, {
       method: 'POST',
       headers: { Authorization: `Basic ${btoa(`dashboard:${env.DASHBOARD_API_PASSWORD}`)}` },
       cache: 'no-store',

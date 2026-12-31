@@ -47,7 +47,7 @@ test('OAuth requires the channel owner and stores only an encrypted refresh toke
     const state = authUrl.searchParams.get('state');
     await assert.rejects(finishGoogleOAuth(db, 'code', `${state}wrong`, request), /state/);
     assert.equal(stored.length, 0);
-    assert.equal(await finishGoogleOAuth(db, 'code', state, request), 'UC_owner');
+    assert.equal(await finishGoogleOAuth(db, 'code', state, request), 'youtube');
     assert.equal(stored.length, 1);
     assert.equal(stored[0].channelId, 'UC_owner');
     assert.ok(!JSON.stringify(stored[0]).includes('private-refresh'));

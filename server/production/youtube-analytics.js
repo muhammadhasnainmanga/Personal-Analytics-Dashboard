@@ -123,14 +123,14 @@ async function currentSubscribers(accessToken, channelId, request) {
   return subscribers;
 }
 
-export async function getYoutubeDashboardSummary(db, request = fetch) {
+export async function getYoutubeDashboardSummary(db, provider = 'youtube', request = fetch) {
   let integration;
-  try { integration = await getYoutubeIntegration(db); }
+  try { integration = await getYoutubeIntegration(db, provider); }
   catch (error) {
     console.error('YouTube integration lookup failed', error);
-    return publicFallback('setup_required', request);
+    return provider === 'youtube' ? publicFallback('setup_required', request) : { analyticsConnected: false, analyticsStatus: 'setup_required', source: 'none' };
   }
-  if (!integration) return publicFallback('connect_required', request);
+  if (!integration) return provider === 'youtube' ? publicFallback('connect_required', request) : { analyticsConnected: false, analyticsStatus: 'connect_required', source: 'none' };
   try {
     const accessToken = await getGoogleAccessToken(integration, request);
     const [analytics, subscribers] = await Promise.all([
@@ -150,6 +150,7 @@ export async function getYoutubeDashboardSummary(db, request = fetch) {
   } catch (error) {
     console.error('YouTube Analytics unavailable', error);
     const status = /Google token exchange returned (400|401)/.test(error.message) ? 'reconnect_required' : 'unavailable';
+    if (provider !== 'youtube') return { analyticsConnected: false, analyticsStatus: status, source: 'none', videos: [], videosUnavailable: false };
     const fallback = await publicFallback(status, request);
     return { ...fallback, analyticsConnected: status === 'unavailable' };
   }

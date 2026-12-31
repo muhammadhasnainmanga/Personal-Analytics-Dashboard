@@ -106,12 +106,14 @@ http.createServer(async (request, response) => {
     let outcome = 'connected';
     try {
       if (url.searchParams.has('error')) outcome = 'denied';
-      else await finishGoogleOAuth(db, url.searchParams.get('code'), url.searchParams.get('state'));
+      else outcome = await finishGoogleOAuth(db, url.searchParams.get('code'), url.searchParams.get('state'));
     } catch (error) {
       console.error('Google OAuth callback failed', error);
       outcome = 'failed';
     }
-    response.writeHead(302, { Location: `https://dashboard.hasnainmanga.dev/?site=youtube&oauth=${outcome}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    const site = outcome === 'youtube2' ? 'youtube2' : 'youtube';
+    const oauthStatus = outcome === 'youtube' || outcome === 'youtube2' ? 'connected' : outcome;
+    response.writeHead(302, { Location: `https://dashboard.hasnainmanga.dev/?site=${site}&oauth=${oauthStatus}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     return response.end();
   }
 
@@ -127,7 +129,7 @@ http.createServer(async (request, response) => {
   if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
     if (url.pathname === '/api/youtube/connect' && request.method === 'POST') {
-      try { return json(response, 200, { authorizationUrl: await startGoogleOAuth(db) }); }
+      try { return json(response, 200, { authorizationUrl: await startGoogleOAuth(db, url.searchParams.get('channel') || 'youtube') }); }
       catch (error) {
         console.error('YouTube connection start failed', error);
         return json(response, 503, { error: 'Configure YouTube OAuth settings and the Neon integration table first' });
@@ -144,13 +146,13 @@ http.createServer(async (request, response) => {
       return json(response, 200, { counts: Object.fromEntries(rows.map(row => [row.id, Number(row.total)])) });
     }
     const site = url.searchParams.get('site') || 'pastpaper';
-    if (!['pastpaper', 'portfolio', 'barber', 'youtube'].includes(site)) return json(response, 400, { error: 'Invalid site' });
+    if (!['pastpaper', 'portfolio', 'barber', 'youtube', 'youtube2'].includes(site)) return json(response, 400, { error: 'Invalid site' });
     if (url.pathname === '/api/summary' && request.method === 'GET') {
-      if (site === 'youtube') return json(response, 200, await getYoutubeDashboardSummary(db));
+      if (site === 'youtube' || site === 'youtube2') return json(response, 200, await getYoutubeDashboardSummary(db, site));
       return json(response, 200, await getSummary(site, days));
     }
     if (url.pathname === '/api/events' && request.method === 'DELETE') {
-      if (site === 'youtube') return json(response, 400, { error: 'YouTube counts cannot be reset' });
+      if (site === 'youtube' || site === 'youtube2') return json(response, 400, { error: 'YouTube counts cannot be reset' });
       const now = new Date();
       await db.insert(control).values({ site, resetAt: now }).onConflictDoUpdate({ target: control.site, set: { resetAt: now } });
       return json(response, 200, { reset: true });
