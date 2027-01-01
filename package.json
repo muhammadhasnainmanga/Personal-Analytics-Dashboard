@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "dev:api": "node server/index.js",
+    "phone:agent": "node phone-agent/agent.mjs",
+    "phone:token": "node phone-agent/generate-token.mjs",
     "start": "node server/production/app.js",
     "test:youtube": "node --test server/production/youtube.test.js server/production/youtube-analytics.test.js",
     "build": "vite build",
@@ -18,7 +20,8 @@
     "lenis": "^1.3.32",
     "pg": "^8.23.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

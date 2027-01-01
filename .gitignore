@@ -1,5 +1,6 @@
 node_modules/
 dist/
 .env
+phone-agent/.env
 client_secret*.json
 data/

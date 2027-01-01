@@ -9,6 +9,7 @@ const navItems = [
   { id: 'youtube', label: 'YouTube', icon: 'youtube' },
   { id: 'youtube2', label: 'Islamic Audios', icon: 'youtube' },
   { id: 'links', label: 'Tracked Links', icon: 'links' },
+  { id: 'phone', label: 'Phone', icon: 'phone' },
 ];
 
 const pages = ['Home', 'Papers', 'Books', 'Notes', 'Quiz', 'Developer'];
@@ -36,6 +37,7 @@ function Icon({ name }) {
   if (name === 'portfolio') return <svg {...props} viewBox="0 0 64 64" stroke="none" fill="currentColor"><path d="M13 19h5v11h11V19h5v27h-5V35H18v11h-5zM36 45V19h4l7 13 7-13h4v26h-5V29l-6 11-6-11v16z" /></svg>;
   if (name === 'barber') return <svg {...props} viewBox="0 0 32 32"><circle cx="6.5" cy="9" r="4" strokeWidth="2.4" /><circle cx="6.5" cy="23" r="4" strokeWidth="2.4" /><path d="M10 11.4 27 3.5M10 20.6 27 28.5M13.4 16h.1" strokeWidth="2.4" /></svg>;
   if (name === 'links') return <svg {...props}><path d="M10 13a5 5 0 0 0 7 .4l2-2a5 5 0 0 0-7-7l-1.2 1.2" /><path d="M14 11a5 5 0 0 0-7-.4l-2 2a5 5 0 0 0 7 7l1.2-1.2" /></svg>;
+  if (name === 'phone') return <svg {...props}><rect x="6.5" y="2.5" width="11" height="19" rx="2.2" /><path d="M10 5.5h4M11 18.5h2" /></svg>;
   return <svg {...props}><path d="M21 8.5a3 3 0 0 0-2.1-2.1C17 6 12 6 12 6s-5 0-6.9.4A3 3 0 0 0 3 8.5 31 31 0 0 0 3 15.5a3 3 0 0 0 2.1 2.1C7 18 12 18 12 18s5 0 6.9-.4a3 3 0 0 0 2.1-2.1 31 31 0 0 0 0-7Z" /><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none" /></svg>;
 }
 
@@ -74,7 +76,7 @@ function AnimatedNumber({ value, compact = false }) {
 export default function App() {
   const [site, setSite] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('site');
-    return ['pastpaper', 'portfolio', 'barber', 'youtube', 'youtube2', 'links'].includes(requested) ? requested : 'pastpaper';
+    return ['pastpaper', 'portfolio', 'barber', 'youtube', 'youtube2', 'links', 'phone'].includes(requested) ? requested : 'pastpaper';
   });
   const workspace = navItems.find(item => item.id === site);
   const [range, setRange] = useState('7');
@@ -100,6 +102,8 @@ export default function App() {
   const [linkDeleting, setLinkDeleting] = useState(false);
   const [linkDeleteError, setLinkDeleteError] = useState('');
   const [linkActionMessage, setLinkActionMessage] = useState('');
+  const [phoneCommandPending, setPhoneCommandPending] = useState(false);
+  const [phoneActionMessage, setPhoneActionMessage] = useState('');
   const selectSite = nextSite => {
     if (nextSite === site) return;
     window.clearTimeout(rangeCloseTimerRef.current);
@@ -174,7 +178,8 @@ export default function App() {
     const load = async () => {
       if (active) setFetching(true);
       try {
-        const response = await fetch(site === 'links' ? `${API_BASE}/api/links?days=${range}` : `${API_BASE}/api/summary?site=${site}&days=${range}`, { cache: 'no-store' });
+        const endpoint = site === 'phone' ? `${API_BASE}/api/phone/status` : site === 'links' ? `${API_BASE}/api/links?days=${range}` : `${API_BASE}/api/summary?site=${site}&days=${range}`;
+        const response = await fetch(endpoint, { cache: 'no-store' });
         if (!response.ok) throw new Error('Summary unavailable');
         const next = await response.json();
         if (site === 'links') {
@@ -189,7 +194,7 @@ export default function App() {
       finally { if (active) setFetching(false); }
     };
     load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 30000);
+    const timer = setInterval(() => { if (!document.hidden) load(); }, site === 'phone' ? 15000 : 30000);
     const onVisible = () => { if (!document.hidden) load(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
@@ -260,6 +265,20 @@ export default function App() {
     } catch (error) { setLinkDeleteError(error.message); }
     finally { setLinkDeleting(false); }
   };
+  const runPhoneAction = async action => {
+    setPhoneCommandPending(true);
+    setPhoneActionMessage('Sending command to your laptop…');
+    try {
+      const response = await fetch(`${API_BASE}/api/phone/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params: {} }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || result.error?.message || 'Phone command failed');
+      setPhoneActionMessage(result.result?.message || 'Phone action completed.');
+      setRefreshKey(value => value + 1);
+    } catch (error) {
+      setPhoneActionMessage(error.message || 'Phone command failed.');
+      setRefreshKey(value => value + 1);
+    } finally { setPhoneCommandPending(false); }
+  };
   const count = value => apiError || data == null || value == null ? '—' : Number(value).toLocaleString();
   const failureCount = Object.values(data?.loadFailures || {}).reduce((sum, value) => sum + Number(value || 0), 0);
   return (
@@ -280,19 +299,32 @@ export default function App() {
         <header className="topbar">
           <button className="menu-button" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MenuIcon open={menuOpen} /></button>
           <div className="breadcrumb">Workspaces <span>/</span> <strong>{workspace.label}</strong></div>
-          <span className="topbar-label">{apiError ? 'Analytics unavailable' : data ? 'Analytics connected' : 'Connecting to analytics'}</span>
+          <span className="topbar-label">{site === 'phone' ? apiError ? 'Phone status unavailable' : data?.agentOnline ? 'Laptop agent online' : 'Laptop agent offline' : apiError ? 'Analytics unavailable' : data ? 'Analytics connected' : 'Connecting to analytics'}</span>
         </header>
         <main className="content">
           <div className="page-heading">
-            <div><h1>{site === 'links' ? 'Track your links' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : `Current subscribers and channel lifetime views and comments for ${site === 'youtube2' ? 'Islamic Audios 23' : 'Top3 Horror'}.`}</p></div>
-            {site !== 'youtube' && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button ref={rangeTriggerRef} className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => { window.clearTimeout(rangeCloseTimerRef.current); setRangeOpen(value => !value); }} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{rangeLabel}</span><span className="chevron" aria-hidden="true" /></button><div className={`range-options ${rangeOpen ? 'is-open' : ''}`} role="listbox" aria-label="Date range" aria-hidden={!rangeOpen} inert={!rangeOpen}>{dateRanges.map(option => <button key={option.days} type="button" role="option" tabIndex={rangeOpen ? 0 : -1} aria-selected={range === option.days} onClick={() => selectRange(option.days)}>{option.label}<span className="range-check" aria-hidden="true">✓</span></button>)}</div></div></div>}
+            <div><h1>{site === 'links' ? 'Track your links' : site === 'phone' ? 'Phone control' : `${workspace.label} activity`}</h1><p className="intro">{site === 'pastpaper' ? 'Page visits and study actions, grouped by what students use.' : site === 'portfolio' ? 'Visits, contact actions and project interest.' : site === 'barber' ? 'Visits to the public Home and Appointment pages.' : site === 'links' ? 'Create a shareable link and see how many times it was opened.' : site === 'phone' ? 'Check your Android phone and send approved actions through your Windows laptop.' : `Current subscribers and channel lifetime views and comments for ${site === 'youtube2' ? 'Islamic Audios 23' : 'Top3 Horror'}.`}</p></div>
+            {!['youtube', 'phone'].includes(site) && <div className="range-control" ref={rangeRef}><span id="range-label">Date range</span><div className="range-picker"><button ref={rangeTriggerRef} className="range-trigger" type="button" aria-labelledby="range-label range-value" aria-expanded={rangeOpen} aria-haspopup="listbox" onClick={() => { window.clearTimeout(rangeCloseTimerRef.current); setRangeOpen(value => !value); }} onKeyDown={event => { if (event.key === 'Escape') setRangeOpen(false); }}><span id="range-value">{rangeLabel}</span><span className="chevron" aria-hidden="true" /></button><div className={`range-options ${rangeOpen ? 'is-open' : ''}`} role="listbox" aria-label="Date range" aria-hidden={!rangeOpen} inert={!rangeOpen}>{dateRanges.map(option => <button key={option.days} type="button" role="option" tabIndex={rangeOpen ? 0 : -1} aria-selected={range === option.days} onClick={() => selectRange(option.days)}>{option.label}<span className="range-check" aria-hidden="true">✓</span></button>)}</div></div></div>}
           </div>
 
-          <div className="tracker-tools"><span role="status">{apiError ? site.startsWith('youtube') ? 'Could not fetch YouTube stats.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'youtube2', 'links'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
+          <div className="tracker-tools"><span role="status">{site === 'phone' ? apiError ? 'Could not fetch phone status.' : lastFetched ? `Status checked ${lastFetched.toLocaleTimeString()}` : 'Checking phone connection…' : apiError ? site.startsWith('youtube') ? 'Could not fetch YouTube stats.' : 'Could not fetch activity.' : lastFetched ? `Last fetched ${lastFetched.toLocaleTimeString()}` : 'Loading activity…'}</span><div className="tracker-actions"><button type="button" className="refresh-button" onClick={() => setRefreshKey(value => value + 1)} disabled={fetching}>{fetching ? 'Fetching…' : 'Refresh now'}</button>{!['youtube', 'youtube2', 'links', 'phone'].includes(site) && <button type="button" className="reset-button" onClick={() => setResetOpen(true)} disabled={!data || resetting}>Reset data</button>}</div></div>
 
-          <section className={`metrics ${site.startsWith('youtube') ? 'metrics-three' : ''}`} aria-label="Summary metrics">
+          {site !== 'phone' && <section className={`metrics ${site.startsWith('youtube') ? 'metrics-three' : ''}`} aria-label="Summary metrics">
             {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site.startsWith('youtube') ? [['Subscribers', data?.subscriberCountRounded ? 'Rounded by YouTube' : 'Current channel count', data?.subscribers], ['Lifetime watch hours', 'YouTube Analytics', data?.lifetimeWatchHours], ['Total views', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Channel lifetime', data?.totalViews], ['Comments', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Public videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{apiError || data == null || value == null ? '—' : <AnimatedNumber value={value} compact={label === 'Subscribers' && data?.subscriberCountRounded} />}</strong><span>{hint}</span></div>)}
-          </section>
+          </section>}
+
+          {site === 'phone' && <section className="panel phone-panel" aria-labelledby="phone-status-title">
+            <div className="section-header"><div><h2 id="phone-status-title">Phone connection</h2><p>Azure connects to the Windows agent; the agent reaches your phone over Wi‑Fi ADB.</p></div><span className={`phone-state-pill ${data?.phoneState === 'connected' ? 'is-connected' : data?.phoneState === 'unauthorized' ? 'is-warning' : ''}`}>{apiError ? 'Unavailable' : data?.phoneState || 'Checking'}</span></div>
+            <div className="phone-status-grid">
+              <div><span>Laptop agent</span><strong className={data?.agentOnline ? 'phone-good' : 'phone-muted'}>{apiError ? 'Unknown' : data?.agentOnline ? 'Online' : 'Offline'}</strong><small>{data?.agentLastSeenAt ? `Seen ${new Date(data.agentLastSeenAt).toLocaleTimeString()}` : 'Start the agent on your laptop'}</small></div>
+              <div><span>Android phone</span><strong className={data?.phoneState === 'connected' ? 'phone-good' : 'phone-muted'}>{apiError ? 'Unknown' : data?.phoneState === 'connected' ? 'Connected' : data?.phoneState === 'unauthorized' ? 'ADB needs approval' : 'Offline'}</strong><small>{data?.phoneEndpoint || 'Configured on the laptop agent'}</small></div>
+              <div><span>Battery</span><strong>{data?.battery?.level == null ? '—' : `${data.battery.level}%`}</strong><small>{data?.battery ? `${data.battery.charging ? 'Charging' : 'Not charging'}${data.battery.temperatureC == null ? '' : ` · ${data.battery.temperatureC.toFixed(1)}°C`}` : 'Available when phone is connected'}</small></div>
+            </div>
+            <div className="phone-actions"><div><h3>Approved action</h3><p>Volume Up sends one Android key event through ADB.</p></div><button type="button" className="refresh-button phone-action-button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending || apiError} onClick={() => runPhoneAction('volume_up')}>{phoneCommandPending ? 'Sending…' : 'Volume up'}</button></div>
+            <p className={`phone-command-message ${phoneActionMessage && !/completed|increased/i.test(phoneActionMessage) ? 'is-error' : ''}`} role="status">{phoneActionMessage || (data?.lastCommand ? `Last command: ${data.lastCommand.status}${data.lastCommand.error?.message ? ` · ${data.lastCommand.error.message}` : ''}` : 'No phone command sent in this session.')}</p>
+            {data?.phoneState === 'unauthorized' && <p className="phone-help" role="status">Unlock your phone and approve the USB debugging authorization prompt. After a phone restart, Wi‑Fi ADB may need to be enabled again over USB.</p>}
+            {apiError && <p className="phone-help is-error" role="alert">Phone API could not be reached. Check the Cloudflare Pages Azure proxy settings and confirm the Azure app has the Phone agent settings.</p>}
+          </section>}
 
           {(site === 'pastpaper' || site === 'portfolio') && <details className="audience-details">
             <summary>Audience <span>{data?.audience?.available ? `${count(data.audience.uniqueVisitors)} unique · ${count(data.audience.newVisitors)} new · ${count(data.audience.returningVisitors)} returning` : 'Visitor metrics waiting for Neon update'}</span></summary>

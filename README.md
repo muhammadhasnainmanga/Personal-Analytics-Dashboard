@@ -38,6 +38,21 @@ Each link has a Delete action with a confirmation dialog. Deleting removes its d
 
 The Pages production KV binding must be present when the next GitHub deployment builds. The Worker source is in `link-redirect/worker.js`; deploy it separately when changing that file. The dashboard React build continues to deploy from the repository root to Cloudflare Pages, and the Node API continues to deploy from the same root to Azure. Do not put the redirect hostname behind dashboard Access, because shared links must be public.
 
+## Phone control pilot
+
+The Phone workspace uses an outbound WebSocket from one Windows laptop to the Azure Node app. The local agent connects to the Android phone using Wi-Fi ADB and currently supports phone status plus one action, Volume Up. The agent accepts only the fixed action allowlist and invokes ADB with argument arrays; it does not open a laptop port or expose ADB to the internet. The dashboard's `/api/phone/*` Cloudflare Pages Functions proxy through the existing Azure URL and dashboard password. Cloudflare Access middleware continues to protect these routes.
+
+Phone status and the most recent command are kept in backend memory for this pilot. They are not written to Neon, so no Neon table or SQL change is needed. Azure restarts clear the displayed last-command result; the laptop agent reconnects automatically. Only one agent connection and one command at a time are supported.
+
+Generate a device token from the repository root with `npm run phone:token`. Put the printed `PHONE_AGENT_TOKEN_SHA256` and `PHONE_AGENT_DEVICE_ID=hasnain-laptop` in the Azure Web App's App settings. Keep the printed raw `AGENT_DEVICE_TOKEN` only in `phone-agent/.env` on the Windows laptop. Do not commit or send that file. Copy `phone-agent/.env.example` to `phone-agent/.env`, set `AZURE_AGENT_WS_URL` to the Azure app's `wss://<azure-host>/api/phone-agent/ws` URL, use the phone address shown by `adb devices` as `PHONE_ADB_ENDPOINT`, and confirm `ADB_PATH` points to `adb.exe`. Start it from the repository root with `npm run phone:agent`; stop it with Ctrl+C. Node 24 is supported. The Phone page reports offline when the agent or phone is unavailable.
+
+Azure App Settings added for this pilot:
+
+- `PHONE_AGENT_DEVICE_ID=hasnain-laptop`
+- `PHONE_AGENT_TOKEN_SHA256=<64-character SHA-256 hex value from npm run phone:token>`
+
+Do not add the raw agent token to Azure, Cloudflare Pages, Git, or the frontend. No new Cloudflare secret is needed. After the repository deploys, Cloudflare automatically includes the Phone Pages Functions. F1 Linux supports WebSockets with a five-connection limit; this pilot uses one. Reconnects handle app restarts, but actions cannot run while Azure or the laptop agent is offline.
+
 ## Local pilot
 
 The original Past Paper local pilot remains available and does not need Neon or Azure. Portfolio and Barber summaries use the production API after deployment.
