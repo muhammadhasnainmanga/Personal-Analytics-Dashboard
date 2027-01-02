@@ -144,6 +144,7 @@ export default function App() {
   const [linkDeleteError, setLinkDeleteError] = useState('');
   const [linkActionMessage, setLinkActionMessage] = useState('');
   const [phoneCommandPending, setPhoneCommandPending] = useState(false);
+  const [phonePendingAction, setPhonePendingAction] = useState('');
   const [phoneActionMessage, setPhoneActionMessage] = useState('');
   const [phoneScreenshotUrl, setPhoneScreenshotUrl] = useState('');
   const [phoneScreenshotState, setPhoneScreenshotState] = useState('');
@@ -323,17 +324,21 @@ export default function App() {
   };
   const runPhoneAction = async (action, params = {}) => {
     setPhoneCommandPending(true);
+    setPhonePendingAction(action);
     setPhoneActionMessage('Sending command to your laptop…');
     try {
       const response = await fetch(`${API_BASE}/api/phone/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error?.message || result.error || 'Phone command failed');
+      if (action === 'set_bluetooth' && result.result?.verified === true && typeof result.result.state === 'boolean') {
+        setData(current => current ? { ...current, bluetooth: result.result.state } : current);
+      }
       setPhoneActionMessage(result.result?.message || 'Phone command completed.');
       setRefreshKey(value => value + 1);
     } catch (error) {
       setPhoneActionMessage(error.message || 'Phone command failed.');
       setRefreshKey(value => value + 1);
-    } finally { setPhoneCommandPending(false); }
+    } finally { setPhoneCommandPending(false); setPhonePendingAction(''); }
   };
   const schedulePhoneSlider = (action, value) => {
     window.clearTimeout(phoneSliderTimerRef.current);
@@ -458,8 +463,8 @@ export default function App() {
                   { id: 'dark', label: 'Dark mode', value: data?.darkMode, action: 'set_dark_mode' },
                   { id: 'rotation', label: 'Rotation lock', value: data?.rotationLocked, action: 'set_rotation_lock' },
                 ].map(control => <div className="phone-control" key={control.id}>
-                  <button type="button" className={`phone-round-control ${control.value === true ? 'is-on' : ''}`} aria-label={`${control.label}: ${control.value == null ? 'unknown' : control.value ? 'on' : 'off'}`} aria-pressed={control.value === true} title={control.readOnly ? 'Wi‑Fi status only; off would disconnect ADB' : `${control.label} ${control.value ? 'off' : 'on'}`} disabled={control.readOnly || control.value == null || !data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction(control.action, { enabled: control.value !== true })}><PhoneGlyph name={control.id} /></button>
-                  <strong>{control.label}</strong><span>{control.value == null ? control.readOnly ? 'Status only' : 'Unknown' : control.value ? 'On' : 'Off'}</span>
+                  <button type="button" className={`phone-round-control ${control.value === true ? 'is-on' : ''} ${phonePendingAction === control.action ? 'is-pending' : ''}`} aria-label={`${control.label}: ${phonePendingAction === control.action ? 'updating' : control.value == null ? 'unknown' : control.value ? 'on' : 'off'}`} aria-busy={phonePendingAction === control.action} aria-pressed={control.value === true} title={control.readOnly ? 'Wi‑Fi status only; off would disconnect ADB' : `${control.label} ${control.value ? 'off' : 'on'}`} disabled={control.readOnly || control.value == null || !data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction(control.action, { enabled: control.value !== true })}><PhoneGlyph name={control.id} /></button>
+                  <strong>{control.label}</strong><span>{phonePendingAction === control.action ? 'Updating…' : control.value == null ? control.readOnly ? 'Status only' : 'Unknown' : control.value ? 'On' : 'Off'}</span>
                 </div>)}
                 <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Vibrate 500 milliseconds" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('vibrate', { durationMs: 500 })}><PhoneGlyph name="vibrate" /></button><strong>Vibrate</strong><span>500 ms</span></div>
                 <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Capture temporary screenshot" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={capturePhoneScreenshot}><PhoneGlyph name="screenshot" /></button><strong>Screenshot</strong><span>Temporary</span></div>

@@ -214,6 +214,7 @@
 .phone-control{display:flex;min-width:0;align-items:center;flex-direction:column;gap:6px;text-align:center}
 .phone-round-control{width:52px;height:52px;min-width:44px;min-height:44px;display:grid;place-items:center;border:1px solid rgb(15 23 42 / .12);border-radius:50%;background:#f7f8fa;color:#1d4ed8;cursor:pointer}
 .phone-round-control.is-on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.phone-round-control.is-pending{opacity:.32;filter:grayscale(.7);cursor:progress}
 .phone-round-control:disabled,.phone-media-row button:disabled,.phone-vibration-choices button:disabled,.phone-picker-button:has(input:disabled){opacity:.45;cursor:not-allowed}
 .phone-control strong{max-width:100%;font-size:11px;font-weight:680;line-height:1.3;overflow-wrap:anywhere}
 .phone-control>span{min-height:14px;color:#8a92a0;font-size:10px;font-variant-numeric:tabular-nums}
