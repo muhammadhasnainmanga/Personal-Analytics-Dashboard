@@ -333,6 +333,17 @@ export default function App() {
       if (action === 'set_bluetooth' && result.result?.verified === true && typeof result.result.state === 'boolean') {
         setData(current => current ? { ...current, bluetooth: result.result.state } : current);
       }
+      if (action === 'set_volume' && result.result?.verified === true && Number.isFinite(result.result.value)) {
+        setPhoneVolumeDraft(result.result.value);
+        setData(current => current?.volume ? { ...current, volume: { ...current.volume, value: result.result.value } } : current);
+      }
+      if (action === 'set_brightness' && result.result?.verified === true && Number.isInteger(result.result.value)) {
+        setPhoneBrightnessDraft(result.result.value);
+        setData(current => current?.brightness ? { ...current, brightness: { ...current.brightness, value: result.result.value, auto: false } } : current);
+      }
+      if (action === 'restore_auto_brightness' && result.result?.verified === true) {
+        setData(current => current?.brightness ? { ...current, brightness: { ...current.brightness, auto: true } } : current);
+      }
       setPhoneActionMessage(result.result?.message || 'Phone command completed.');
       setRefreshKey(value => value + 1);
     } catch (error) {
