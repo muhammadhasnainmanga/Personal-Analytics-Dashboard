@@ -56,7 +56,99 @@ function PhoneGlyph({ name }) {
   if (name === 'next') return <svg {...props}><path d="M5 5v14l10-7L5 5Zm11 0v14m4-14v14" /></svg>;
   if (name === 'previous') return <svg {...props}><path d="M19 5v14L9 12l10-7ZM8 5v14M4 5v14" /></svg>;
   if (name === 'mute') return <svg {...props}><path d="M4 10v4h4l5 4V6l-5 4H4Zm13-1 5 6m0-6-5 6" /></svg>;
+  if (name === 'music') return <svg {...props}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>;
+  if (name === 'control') return <svg {...props}><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></svg>;
+  if (name === 'sound') return <svg {...props}><path d="M4 10v4h4l5 4V6l-5 4H4Z" /><path d="M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" /></svg>;
+  if (name === 'screen') return <svg {...props}><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M8 9h.01M21 15l-5-5L6 20" /></svg>;
+  if (name === 'back') return <svg {...props}><path d="m15 18-6-6 6-6" /></svg>;
+  if (name === 'home') return <svg {...props}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1V10Z" /></svg>;
+  if (name === 'brightness') return <svg {...props}><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>;
   return <svg {...props}><circle cx="12" cy="12" r="8" /></svg>;
+}
+
+function ConnectionWheel({ title, link, connected, detail }) {
+  const radius = 43;
+  const length = 2 * Math.PI * radius;
+  const dash = connected ? length * .91 : length * .07;
+  return <div className={`phone-wheel ${connected ? 'is-connected' : ''}`}>
+    <svg viewBox="0 0 108 108" aria-hidden="true">
+      <circle className="phone-wheel-track" cx="54" cy="54" r={radius} />
+      <circle className="phone-wheel-arc" cx="54" cy="54" r={radius} strokeDasharray={`${dash} ${length - dash}`} transform="rotate(-90 54 54)" />
+      <text className="phone-wheel-state" x="54" y="52">{connected ? 'Connected' : 'Not connected'}</text>
+      <text className="phone-wheel-link" x="54" y="68">{link}</text>
+    </svg>
+    <strong>{title}</strong>
+    <span>{detail}</span>
+  </div>;
+}
+
+function PhoneBody({ width, online, children, onHome }) {
+  const rotorRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, x: 0, y: 0, frame: 0, pointerId: null });
+  const depth = width * .1154;
+  const handlePointerDown = event => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || event.button > 0 || event.target.closest('button,input,select,textarea')) return;
+    const rotor = rotorRef.current;
+    if (!rotor) return;
+    dragRef.current = { active: true, moved: false, startX: event.clientX, startY: event.clientY, x: 0, y: 0, frame: 0, pointerId: event.pointerId };
+    rotor.style.transition = 'none';
+  };
+  const handlePointerMove = event => {
+    const drag = dragRef.current;
+    const rotor = rotorRef.current;
+    if (!drag.active || !rotor) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 7) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      try { rotor.setPointerCapture(event.pointerId); } catch { /* Keep tracking through the normal pointer sequence. */ }
+    }
+    drag.x = Math.max(-178, Math.min(178, dx / Math.max(width, 1) * 356));
+    drag.y = Math.max(-30, Math.min(30, -dy / Math.max(width * 2.118, 1) * 60));
+    if (drag.frame) return;
+    drag.frame = requestAnimationFrame(() => {
+      drag.frame = 0;
+      rotor.style.transform = `rotateX(${drag.y}deg) rotateY(${drag.x}deg)`;
+      rotor.style.setProperty('--glare-x', `${50 + drag.x * .22}%`);
+      rotor.style.setProperty('--glare-y', `${50 - drag.y * .5}%`);
+      rotor.style.setProperty('--phone-shadow-x', `${-drag.x * .16}px`);
+      rotor.style.setProperty('--phone-shadow-y', `${12 + drag.y * .35}px`);
+    });
+  };
+  const handlePointerUp = event => {
+    const drag = dragRef.current;
+    const rotor = rotorRef.current;
+    if (!drag.active || !rotor) return;
+    drag.active = false;
+    if (drag.frame) cancelAnimationFrame(drag.frame);
+    if (drag.moved) {
+      suppressClickRef.current = true;
+      rotor.style.transition = 'transform 900ms cubic-bezier(.2,1.16,.36,1), filter 900ms ease';
+      rotor.style.transform = 'rotateX(0deg) rotateY(0deg)';
+      rotor.style.setProperty('--glare-x', '55%');
+      rotor.style.setProperty('--glare-y', '12%');
+      rotor.style.setProperty('--phone-shadow-x', '0px');
+      rotor.style.setProperty('--phone-shadow-y', '14px');
+      window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    }
+    try { rotor.releasePointerCapture(event.pointerId); } catch { /* Pointer capture may already be released. */ }
+  };
+  return <div className="phone-stage" style={{ '--phone-width': `${width}px`, '--phone-height': `${width * 2.118}px`, '--phone-depth': `${depth}px` }}>
+    <div className="phone-rotor" ref={rotorRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onClickCapture={event => { if (suppressClickRef.current) { event.preventDefault(); event.stopPropagation(); suppressClickRef.current = false; } }}>
+      <div className="phone-depth-stack" aria-hidden="true">{Array.from({ length: 16 }, (_, index) => <i key={index} style={{ transform: `translateZ(${-depth / 2 + depth * index / 15}px)` }} />)}</div>
+      <div className={`phone-face phone-front ${online ? 'is-lit' : 'is-black'}`}>
+        <div className="phone-glare" aria-hidden="true" />
+        {online ? children : null}
+        {online && <button className="phone-home-bar" aria-label="Return to Phone home" onClick={onHome} />}
+      </div>
+      <div className="phone-face phone-back" aria-hidden="true">
+        <div className="phone-camera-pill"><i /><i /></div><span className="phone-camera-flash" /><span className="phone-camera-mic" /><span className="phone-wordmark">vivo</span>
+      </div>
+      <i className="phone-side-button phone-side-power" aria-hidden="true" /><i className="phone-side-button phone-side-volume-one" aria-hidden="true" /><i className="phone-side-button phone-side-volume-two" aria-hidden="true" /><i className="phone-side-button phone-side-assistant" aria-hidden="true" />
+    </div>
+  </div>;
 }
 
 function BatteryGauge({ battery }) {
@@ -80,6 +172,120 @@ function formatBytes(value) {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
   return `${(value / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function PhoneExperience({
+  data, apiError, now, phoneWidth, phoneApp, setPhoneApp, phoneCommandPending,
+  phonePendingAction, phoneActionMessage, runPhoneAction, phoneVolumeDraft,
+  setPhoneVolumeDraft, phoneBrightnessDraft, setPhoneBrightnessDraft,
+  commitPhoneSlider, phoneFiles, selectPhoneFiles, phoneFileError,
+  phoneUploadRows, phoneFilesSending, sendPhoneFiles, phoneScreenshotState,
+  capturePhoneScreenshot, phoneWifiConfirm, setPhoneWifiConfirm,
+  phoneDragOver, setPhoneDragOver, terminalEntries, terminalRef, clearTerminal,
+}) {
+  const connected = !apiError && data?.agentOnline === true && data?.phoneState === 'connected';
+  const battery = data?.battery;
+  const checkedAt = data?.phoneCheckedAt ? new Date(data.phoneCheckedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—';
+  const batteryLine = battery
+    ? `Battery ${battery.level}%, ${battery.charging ? 'charging' : 'not charging'}${battery.temperatureC == null ? '' : `, ${battery.temperatureC.toFixed(1)}°C`}. Checked ${checkedAt}.`
+    : `Battery unavailable. Checked ${checkedAt}.`;
+  const phoneStateDetail = apiError ? 'Azure API unavailable' : !data?.agentOnline ? 'Start the agent on your laptop' : data?.phoneState === 'unauthorized' ? 'Approve ADB on the phone' : data?.phoneState === 'connected' ? 'ADB read-back live' : 'Phone unreachable; cable may be needed';
+  const appTitles = {
+    music: ['Music', 'Send audio files to the phone.'],
+    control: ['Control', 'System controls and screen levels.'],
+    sound: ['Sound', 'Media volume, vibration and playback.'],
+    screen: ['Screen', 'Capture a temporary phone screenshot.'],
+  };
+  const toggleList = [
+    { id: 'bluetooth', label: 'Bluetooth', value: data?.bluetooth, action: 'set_bluetooth' },
+    { id: 'torch', label: 'Torch', value: data?.torch, action: 'set_torch' },
+    { id: 'dark', label: 'Dark mode', value: data?.darkMode, action: 'set_dark_mode' },
+    { id: 'dnd', label: 'Focus', value: data?.dnd, action: 'set_dnd' },
+    { id: 'rotation', label: 'Rotation lock', value: data?.rotationLocked, action: 'set_rotation_lock' },
+    { id: 'wifi', label: 'Wi‑Fi', value: data?.wifi, action: 'set_wifi' },
+  ];
+  const invokeToggle = control => {
+    if (control.value == null || phoneCommandPending) return;
+    if (control.id === 'wifi' && control.value === true) { setPhoneWifiConfirm(true); return; }
+    void runPhoneAction(control.action, { enabled: control.value !== true });
+  };
+  const renderToggle = control => <button key={control.id} type="button" className={`phone-toggle ${control.value === true ? 'is-on' : ''} ${phonePendingAction === control.action ? 'is-pending' : ''}`} aria-label={`${control.label}: ${phonePendingAction === control.action ? 'updating' : control.value == null ? 'unknown' : control.value ? 'on' : 'off'}`} aria-pressed={control.value === true} aria-busy={phonePendingAction === control.action} disabled={!connected || control.value == null || phoneCommandPending} onClick={() => invokeToggle(control)}><span className="phone-toggle-circle"><PhoneGlyph name={control.id} /></span><span>{phonePendingAction === control.action ? 'Updating…' : control.label}</span></button>;
+  const renderVerticalSlider = ({ label, value, min = 0, max, unit = '', disabled = false, onChange, onCommit, icon }) => <label className={`phone-vertical-slider ${disabled ? 'is-disabled' : ''}`}>
+    <b>{Number.isFinite(value) ? `${value}${unit}` : '—'}</b>
+    <input aria-label={label} type="range" min={min} max={max} step="1" value={Number.isFinite(value) ? value : min} disabled={disabled} onChange={event => onChange(Number(event.target.value))} onPointerUp={event => onCommit(Number(event.currentTarget.value))} onKeyUp={event => onCommit(Number(event.currentTarget.value))} />
+    <span><PhoneGlyph name={icon} />{label}</span>
+  </label>;
+
+  const homeApps = [
+    { id: 'music', label: 'Music', icon: 'music', tone: 'music' },
+    { id: 'control', label: 'Control', icon: 'control', tone: 'control' },
+    { id: 'sound', label: 'Sound', icon: 'sound', tone: 'sound' },
+    { id: 'screen', label: 'Screen', icon: 'screen', tone: 'screen' },
+  ];
+  const filesTotal = phoneFiles.reduce((sum, file) => sum + file.size, 0);
+  return <div className="phone-console">
+    <section className="phone-console-left" aria-label="Phone connection and results">
+      <header className="phone-console-heading"><h1>Connection</h1><p>{batteryLine}</p></header>
+      <div className="phone-wheels">
+        <ConnectionWheel title="Dashboard" link="Azure" connected={!apiError} detail={!apiError ? 'Backend responding' : 'Azure is unavailable'} />
+        <ConnectionWheel title="Laptop agent" link="WSS" connected={!apiError && data?.agentOnline === true} detail={!apiError && data?.agentOnline ? 'Heartbeat recent' : 'Start agent on laptop'} />
+        <ConnectionWheel title="Phone" link="ADB" connected={connected} detail={connected ? 'Phone read-back live' : phoneStateDetail} />
+      </div>
+      <section className="phone-terminal" aria-label="Phone action results">
+        <header className="phone-terminal-bar"><span className="phone-terminal-dots" aria-hidden="true"><i /><i /><i /></span><strong>phone — result</strong><button type="button" onClick={clearTerminal}>Clear</button></header>
+        <div className="phone-terminal-body" ref={terminalRef} role="log" aria-live="polite" aria-relevant="additions text">
+          {terminalEntries.map(entry => <div className={`phone-terminal-line ${entry.tone}`} key={entry.id}><span className="phone-terminal-prompt">&gt;</span><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><b>{entry.action}</b><span>{entry.message || entry.status}</span></div>)}
+          {phoneCommandPending && <div className="phone-terminal-line warning"><span className="phone-terminal-prompt">&gt;</span><time>{now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><b>{phonePendingAction.replaceAll('_', ' ') || 'phone'}</b><span>{phoneActionMessage || 'working…'}</span></div>}
+          <div className="phone-terminal-cursor"><span>&gt;</span><i /></div>
+        </div>
+      </section>
+    </section>
+
+    <PhoneBody width={phoneWidth} online={connected} onHome={() => setPhoneApp('home')}>
+      <div className="phone-screen-content">
+        <div className="phone-statusbar"><span>{now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span><i className="phone-dynamic-island" /><span className="phone-status-battery"><span>{battery?.level ?? '—'}%</span><i><b style={{ width: `${battery?.level ?? 0}%` }} /></i></span></div>
+        {phoneApp === 'home' ? <>
+          <div className="phone-home-clock"><strong>{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</strong><span>{now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>
+          <div className="phone-battery-widget"><div><strong>{battery?.level == null ? '—' : `${battery.level}%`}</strong><span>{battery?.charging ? 'Charging' : 'Not charging'}{battery?.temperatureC == null ? '' : ` · ${battery.temperatureC.toFixed(1)}°C`}</span></div><i><b style={{ width: `${battery?.level ?? 0}%` }} /></i></div>
+          <div className="phone-app-grid">{homeApps.map(app => <button type="button" className="phone-app-launch" key={app.id} onClick={() => setPhoneApp(app.id)}><span className={`phone-app-icon ${app.tone}`}><PhoneGlyph name={app.icon} /></span><b>{app.label}</b></button>)}</div>
+          <div className="phone-page-dots" aria-label="Home screen page 1 of 2"><i className="active" /><i /></div>
+          <div className="phone-dock">
+            <button type="button" aria-label="Find phone" onClick={() => runPhoneAction('find_phone')}><PhoneGlyph name="find" /></button>
+            <button type="button" aria-label="Vibrate" onClick={() => runPhoneAction('vibrate', { durationMs: 500 })}><PhoneGlyph name="vibrate" /></button>
+            <button type="button" aria-label="Open Music" onClick={() => setPhoneApp('music')}><PhoneGlyph name="music" /></button>
+            <button type="button" aria-label="Toggle torch" aria-pressed={data?.torch === true} onClick={() => runPhoneAction('set_torch', { enabled: data?.torch !== true })}><PhoneGlyph name="torch" /></button>
+          </div>
+        </> : <>
+          <header className="phone-app-header"><button type="button" aria-label="Back to Phone home" onClick={() => setPhoneApp('home')}><PhoneGlyph name="back" /></button><div><h2>{appTitles[phoneApp]?.[0]}</h2><p>{appTitles[phoneApp]?.[1]}</p></div></header>
+          {phoneApp === 'music' && <div className="phone-app-scroll phone-music-app">
+            <div className={`phone-dropzone ${phoneDragOver ? 'is-dragover' : ''}`} onDragOver={event => { event.preventDefault(); setPhoneDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPhoneDragOver(false); }} onDrop={event => { event.preventDefault(); setPhoneDragOver(false); selectPhoneFiles(event.dataTransfer.files); }}><PhoneGlyph name="music" /><strong>Drop audio files here</strong><span>MP3, M4A, WAV, FLAC, OGG or OPUS</span><div><label className="phone-file-pick">Choose files<input type="file" multiple accept=".mp3,.m4a,.wav,.flac,.ogg,.opus,audio/*" disabled={!connected || phoneFilesSending} onChange={event => selectPhoneFiles(event.target.files || [])} /></label><label className="phone-file-pick">Choose folder<input type="file" multiple webkitdirectory="" directory="" accept=".mp3,.m4a,.wav,.flac,.ogg,.opus,audio/*" disabled={!connected || phoneFilesSending} onChange={event => selectPhoneFiles(event.target.files || [])} /></label></div><small>Up to 25 MB per file · 50 MB per batch</small></div>
+            {phoneFileError && <p className="phone-inline-error" role="alert">{phoneFileError}</p>}
+            {!!phoneFiles.length && <div className="phone-music-file-summary">{phoneFiles.length} files · {formatBytes(filesTotal)}</div>}
+            {!!phoneFiles.length && <ul className="phone-music-file-list">{phoneFiles.map((file, index) => { const row = phoneUploadRows[index]; return <li key={`${file.name}-${file.lastModified}-${index}`}><div><strong>{file.name}</strong><span>{formatBytes(file.size)}{row?.message ? ` · ${row.message}` : ''}</span></div>{row ? <span className={`phone-file-result ${row.status}`}>{row.status === 'sending' ? `${row.progress}%` : row.status === 'completed' ? 'Verified' : row.status === 'failed' ? 'Failed' : 'Waiting'}</span> : <span className="phone-file-result">Ready</span>}</li>; })}</ul>}
+            <button type="button" className="phone-primary-action" disabled={!phoneFiles.length || phoneFilesSending || !connected} onClick={sendPhoneFiles}>{phoneFilesSending ? 'Sending…' : `Send ${phoneFiles.length ? phoneFiles.length : ''} to Music`}</button>
+          </div>}
+          {phoneApp === 'control' && <div className="phone-app-scroll phone-control-app">
+            <div className="phone-control-toggle-grid">{toggleList.map(renderToggle)}</div>
+            <div className="phone-frosted-sliders">
+              {renderVerticalSlider({ label: 'Brightness', icon: 'brightness', value: phoneBrightnessDraft, max: 255, disabled: !connected || !data?.brightness || phoneCommandPending, onChange: setPhoneBrightnessDraft, onCommit: value => commitPhoneSlider('set_brightness', value) })}
+              {renderVerticalSlider({ label: 'Volume', icon: 'sound', value: phoneVolumeDraft, max: 100, unit: '%', disabled: !connected || !data?.volume || phoneCommandPending, onChange: setPhoneVolumeDraft, onCommit: value => commitPhoneSlider('set_volume', value) })}
+            </div>
+            {data?.brightness?.auto && <p className="phone-auto-indicator">Auto brightness is on</p>}
+            <button type="button" className="phone-app-text-action" disabled={!connected || phoneCommandPending || data?.brightness?.auto} onClick={() => runPhoneAction('restore_auto_brightness')}>Restore auto brightness</button>
+          </div>}
+          {phoneApp === 'sound' && <div className="phone-app-scroll phone-sound-app">
+            {renderVerticalSlider({ label: 'Volume', icon: 'sound', value: phoneVolumeDraft, max: 100, unit: '%', disabled: !connected || !data?.volume || phoneCommandPending, onChange: setPhoneVolumeDraft, onCommit: value => commitPhoneSlider('set_volume', value) })}
+            <button type="button" className="phone-sound-mute" disabled={!connected || phoneCommandPending || data?.volume?.muted == null} onClick={() => runPhoneAction('toggle_mute')}>{data?.volume?.muted ? 'Unmute' : 'Mute'}</button>
+            <div className="phone-sound-segment" aria-label="Vibration duration">{[200, 500, 2000, 10000].map(ms => <button key={ms} type="button" disabled={!connected || phoneCommandPending} onClick={() => runPhoneAction('vibrate', { durationMs: ms })}>{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}</button>)}</div>
+            <div className="phone-sound-media"><button type="button" aria-label="Previous track" disabled={!connected || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'previous' })}><PhoneGlyph name="previous" /></button><button type="button" aria-label="Play or pause" disabled={!connected || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'play_pause' })}><PhoneGlyph name="play" /></button><button type="button" aria-label="Next track" disabled={!connected || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'next' })}><PhoneGlyph name="next" /></button></div>
+          </div>}
+          {phoneApp === 'screen' && <div className="phone-app-scroll phone-screen-app"><p>{phoneScreenshotState || 'Capture a temporary image of the connected phone.'}</p><button type="button" className="phone-screen-capture" disabled={!connected || phoneCommandPending} onClick={capturePhoneScreenshot}><PhoneGlyph name="screen" /><span>{phoneCommandPending && phonePendingAction === 'screenshot' ? 'Capturing…' : 'Capture screen'}</span></button><span className="phone-screen-privacy">Screenshot bytes stay in memory until you save or cancel.</span></div>}
+        </>}
+      </div>
+    </PhoneBody>
+
+    {phoneWifiConfirm && <div className="phone-wifi-confirm" role="presentation"><div role="dialog" aria-modal="true" aria-labelledby="phone-wifi-title"><h2 id="phone-wifi-title">Turn Wi‑Fi off?</h2><p>This will disconnect the laptop’s ADB link. You may need to reconnect the phone by cable before remote control works again.</p><div><button type="button" onClick={() => setPhoneWifiConfirm(false)}>Cancel</button><button type="button" className="danger" disabled={phoneCommandPending} onClick={() => { setPhoneWifiConfirm(false); void runPhoneAction('set_wifi', { enabled: false }); }}>Turn off Wi‑Fi</button></div></div></div>}
+  </div>;
 }
 
 function CollapseIcon({ collapsed }) {
@@ -149,13 +355,26 @@ export default function App() {
   const [phoneActionMessage, setPhoneActionMessage] = useState('');
   const [phoneScreenshotUrl, setPhoneScreenshotUrl] = useState('');
   const [phoneScreenshotState, setPhoneScreenshotState] = useState('');
+  const [phoneViewerOpen, setPhoneViewerOpen] = useState(false);
+  const [phoneViewerZoom, setPhoneViewerZoom] = useState(1);
+  const [phoneViewerSaved, setPhoneViewerSaved] = useState(false);
+  const [phoneCaptureAt, setPhoneCaptureAt] = useState(null);
+  const [phoneCaptureName, setPhoneCaptureName] = useState('');
+  const [phoneWifiConfirm, setPhoneWifiConfirm] = useState(false);
+  const [phoneApp, setPhoneApp] = useState('home');
+  const [phoneNow, setPhoneNow] = useState(() => new Date());
+  const [phoneWindowSize, setPhoneWindowSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  const [phoneDragOver, setPhoneDragOver] = useState(false);
+  const [phoneTerminalClearedAt, setPhoneTerminalClearedAt] = useState(0);
+  const [phoneLocalAudit, setPhoneLocalAudit] = useState([]);
+  const phoneTerminalRef = useRef(null);
+  const phoneBusyRef = useRef(false);
   const [phoneFiles, setPhoneFiles] = useState([]);
   const [phoneFileError, setPhoneFileError] = useState('');
   const [phoneUploadRows, setPhoneUploadRows] = useState([]);
   const [phoneFilesSending, setPhoneFilesSending] = useState(false);
   const [phoneVolumeDraft, setPhoneVolumeDraft] = useState(0);
   const [phoneBrightnessDraft, setPhoneBrightnessDraft] = useState(0);
-  const phoneSliderTimerRef = useRef(null);
   const selectSite = nextSite => {
     if (nextSite === site) return;
     window.clearTimeout(rangeCloseTimerRef.current);
@@ -259,8 +478,43 @@ export default function App() {
     if (data?.volume?.value != null) setPhoneVolumeDraft(data.volume.value);
     if (data?.brightness?.value != null) setPhoneBrightnessDraft(data.brightness.value);
   }, [data?.volume?.value, data?.brightness?.value]);
-  useEffect(() => () => window.clearTimeout(phoneSliderTimerRef.current), []);
   useEffect(() => () => { if (phoneScreenshotUrl) URL.revokeObjectURL(phoneScreenshotUrl); }, [phoneScreenshotUrl]);
+  useEffect(() => {
+    if (!phoneViewerOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = event => {
+      if (event.key === 'Escape') closePhoneViewer();
+      if (event.key === '+' || event.key === '=') setPhoneViewerZoom(value => Math.min(4, value + .1));
+      if (event.key === '-') setPhoneViewerZoom(value => Math.max(.2, value - .1));
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKey); };
+  }, [phoneViewerOpen, phoneViewerSaved, phoneScreenshotUrl]);
+  useEffect(() => {
+    if (site !== 'phone') return undefined;
+    const timer = window.setInterval(() => setPhoneNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, [site]);
+  useEffect(() => {
+    if (site !== 'phone') return undefined;
+    const resize = () => setPhoneWindowSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', resize, { passive: true });
+    return () => window.removeEventListener('resize', resize);
+  }, [site]);
+  useEffect(() => {
+    if (site === 'phone' && phoneTerminalRef.current) phoneTerminalRef.current.scrollTop = phoneTerminalRef.current.scrollHeight;
+  }, [site, data?.audit, phoneLocalAudit, phoneCommandPending, phoneFilesSending]);
+  const appendPhoneLocalAudit = (action, status, message) => {
+    setPhoneLocalAudit(current => [...current, { id: crypto.randomUUID(), at: new Date().toISOString(), action, status, message }].slice(-100));
+  };
+  const phoneConnectionRef = useRef(null);
+  useEffect(() => {
+    if (site !== 'phone' || data == null) return;
+    const connected = !apiError && data.agentOnline === true && data.phoneState === 'connected';
+    if (phoneConnectionRef.current != null && phoneConnectionRef.current !== connected) appendPhoneLocalAudit('connection', connected ? 'completed' : 'unknown', connected ? 'Phone control reconnected; live state refreshed.' : 'Connection changed; phone action state is not assumed.');
+    phoneConnectionRef.current = connected;
+  }, [site, apiError, data?.agentOnline, data?.phoneState]);
   const reset = async () => {
     setResetting(true);
     try {
@@ -328,6 +582,8 @@ export default function App() {
     finally { setLinkDeleting(false); }
   };
   const runPhoneAction = async (action, params = {}) => {
+    if (phoneBusyRef.current || data?.busy === true) return;
+    phoneBusyRef.current = true;
     setPhoneCommandPending(true);
     setPhonePendingAction(action);
     setPhoneActionMessage('Sending command to your laptop…');
@@ -352,15 +608,21 @@ export default function App() {
       setPhoneActionMessage(result.result?.message || 'Phone command completed.');
       setRefreshKey(value => value + 1);
     } catch (error) {
+      if (action === 'set_volume' && data?.volume) setPhoneVolumeDraft(data.volume.value);
+      if (action === 'set_brightness' && data?.brightness) setPhoneBrightnessDraft(data.brightness.value);
       setPhoneActionMessage(error.message || 'Phone command failed.');
       setRefreshKey(value => value + 1);
-    } finally { setPhoneCommandPending(false); setPhonePendingAction(''); }
+    } finally { phoneBusyRef.current = false; setPhoneCommandPending(false); setPhonePendingAction(''); }
   };
-  const schedulePhoneSlider = (action, value) => {
-    window.clearTimeout(phoneSliderTimerRef.current);
-    phoneSliderTimerRef.current = window.setTimeout(() => { void runPhoneAction(action, { value: Number(value) }); }, 450);
+  const commitPhoneSlider = (action, value) => {
+    if (phoneBusyRef.current) return;
+    void runPhoneAction(action, { value: Number(value) });
   };
   const capturePhoneScreenshot = async () => {
+    if (phoneBusyRef.current || data?.busy === true) return;
+    phoneBusyRef.current = true;
+    setPhoneCommandPending(true);
+    setPhonePendingAction('screenshot');
     setPhoneScreenshotState('Capturing…');
     setPhoneActionMessage('');
     try {
@@ -373,8 +635,48 @@ export default function App() {
       if (!blob.size || blob.size > 8 * 1024 * 1024) throw new Error('Screenshot is empty or over the 8 MB limit.');
       const nextUrl = URL.createObjectURL(blob);
       setPhoneScreenshotUrl(nextUrl);
-      setPhoneScreenshotState('Temporary preview. Not saved to Azure.');
+      setPhoneCaptureAt(new Date());
+      setPhoneCaptureName(`phone-screenshot-${new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-')}.png`);
+      setPhoneViewerZoom(1);
+      setPhoneViewerSaved(false);
+      setPhoneScreenshotState('Temporary capture.');
+      setPhoneApp('screen');
+      setPhoneViewerOpen(true);
     } catch (error) { setPhoneScreenshotState(error.message || 'Screenshot failed.'); }
+    finally { phoneBusyRef.current = false; setPhoneCommandPending(false); setPhonePendingAction(''); setRefreshKey(value => value + 1); }
+  };
+  const discardPhoneScreenshot = (reason = 'Screenshot discarded.') => {
+    if (phoneScreenshotUrl) URL.revokeObjectURL(phoneScreenshotUrl);
+    setPhoneScreenshotUrl('');
+    setPhoneScreenshotState(reason);
+    setPhoneViewerOpen(false);
+    setPhoneViewerSaved(false);
+    appendPhoneLocalAudit('screenshot', 'completed', reason);
+  };
+  const savePhoneScreenshot = async () => {
+    if (!phoneScreenshotUrl) return;
+    try {
+      if (typeof window.showSaveFilePicker !== 'function') throw new Error('This browser does not support choosing a save folder. Open the dashboard in Chrome or Edge.');
+      const handle = await window.showSaveFilePicker({
+        suggestedName: phoneCaptureName || 'phone-screenshot.png',
+        types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }],
+      });
+      const blob = await (await fetch(phoneScreenshotUrl)).blob();
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      setPhoneViewerSaved(true);
+      appendPhoneLocalAudit('screenshot', 'completed', `Saved ${phoneCaptureName} to the selected folder.`);
+    } catch (error) {
+      if (error?.name !== 'AbortError') setPhoneScreenshotState(error.message || 'Could not save screenshot.');
+    }
+  };
+  const closePhoneViewer = () => {
+    if (!phoneViewerSaved) { discardPhoneScreenshot('Screenshot discarded.'); return; }
+    if (phoneScreenshotUrl) URL.revokeObjectURL(phoneScreenshotUrl);
+    setPhoneScreenshotUrl('');
+    setPhoneViewerOpen(false);
+    setPhoneScreenshotState('Screenshot saved to your computer.');
   };
   const selectPhoneFiles = filesLike => {
     const selected = [...filesLike];
@@ -388,41 +690,60 @@ export default function App() {
     setPhoneFileError('');
   };
   const sendPhoneFiles = async () => {
-    if (!phoneFiles.length || phoneFilesSending) return;
+    if (!phoneFiles.length || phoneFilesSending || phoneBusyRef.current || data?.busy === true) return;
+    phoneBusyRef.current = true;
     setPhoneFilesSending(true);
     const rows = phoneFiles.map(file => ({ name: file.name, size: file.size, progress: 0, status: 'waiting', message: '' }));
     setPhoneUploadRows(rows);
-    for (let index = 0; index < phoneFiles.length; index++) {
-      const file = phoneFiles[index];
-      setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, status: 'sending' } : row));
-      const result = await new Promise(resolve => {
-        const xhr = new XMLHttpRequest();
-        const form = new FormData();
-        form.append('file', file, file.name);
-        xhr.open('POST', `${API_BASE}/api/phone/files`);
-        xhr.responseType = 'json';
-        xhr.timeout = 120000;
-        xhr.upload.onprogress = event => {
-          if (event.lengthComputable) setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, progress: Math.round(event.loaded / event.total * 100) } : row));
-        };
-        xhr.onload = () => {
-          const payload = xhr.response;
-          const ok = xhr.status >= 200 && xhr.status < 300;
-          resolve({ ok, message: ok ? payload?.result?.message || 'Copied and verified.' : payload?.error?.message || 'File transfer failed.' });
-        };
-        xhr.onerror = () => resolve({ ok: false, message: 'Network error during transfer.' });
-        xhr.ontimeout = () => resolve({ ok: false, message: 'File transfer timed out.' });
-        xhr.send(form);
-      });
-      setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, progress: result.ok ? 100 : row.progress, status: result.ok ? 'completed' : 'failed', message: result.message } : row));
+    try {
+      for (let index = 0; index < phoneFiles.length; index++) {
+        const file = phoneFiles[index];
+        setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, status: 'sending' } : row));
+        const result = await new Promise(resolve => {
+          const xhr = new XMLHttpRequest();
+          const form = new FormData();
+          form.append('file', file, file.name);
+          xhr.open('POST', `${API_BASE}/api/phone/files`);
+          xhr.responseType = 'json';
+          xhr.timeout = 120000;
+          xhr.upload.onprogress = event => {
+            if (event.lengthComputable) setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, progress: Math.round(event.loaded / event.total * 100) } : row));
+          };
+          xhr.onload = () => {
+            const payload = xhr.response;
+            const ok = xhr.status >= 200 && xhr.status < 300;
+            resolve({ ok, message: ok ? payload?.result?.message || 'Copied and verified.' : payload?.error?.message || 'File transfer failed.' });
+          };
+          xhr.onerror = () => resolve({ ok: false, message: 'Network error during transfer.' });
+          xhr.ontimeout = () => resolve({ ok: false, message: 'File transfer timed out.' });
+          xhr.send(form);
+        });
+        setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, progress: result.ok ? 100 : row.progress, status: result.ok ? 'completed' : 'failed', message: result.message } : row));
+      }
+    } catch (error) {
+      setPhoneUploadRows(current => current.map(row => row.status === 'waiting' || row.status === 'sending' ? { ...row, status: 'failed', message: error.message || 'File transfer failed.' } : row));
+    } finally {
+      setPhoneFilesSending(false);
+      phoneBusyRef.current = false;
+      setRefreshKey(value => value + 1);
     }
-    setPhoneFilesSending(false);
-    setRefreshKey(value => value + 1);
   };
   const count = value => apiError || data == null || value == null ? '—' : Number(value).toLocaleString();
   const failureCount = Object.values(data?.loadFailures || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+  const phoneWidth = phoneWindowSize.width <= 900
+    ? Math.min(380, Math.max(250, phoneWindowSize.width - 48))
+    : Math.min(430, Math.max(250, (phoneWindowSize.height - 48) / 2.118));
+  const terminalCutoff = phoneTerminalClearedAt;
+  const phoneTerminalEntries = [
+    ...(data?.audit || []).filter(entry => !['sent', 'sending'].includes(entry.status)).map(entry => {
+      const warning = entry.status === 'unknown' || /timed out|disconnected|unknown outcome|not verified/i.test(entry.message || '');
+      return { ...entry, id: `server-${entry.at}-${entry.action}`, action: entry.action.replaceAll('_', ' '), tone: entry.status === 'failed' && !warning ? 'failure' : warning ? 'warning' : 'success' };
+    }),
+    ...phoneLocalAudit.map(entry => ({ ...entry, tone: entry.status === 'failed' ? 'failure' : entry.status === 'unknown' ? 'warning' : 'success' })),
+  ].filter(entry => new Date(entry.at).getTime() > terminalCutoff).sort((a, b) => new Date(a.at) - new Date(b.at)).slice(-100);
+  const clearPhoneTerminal = () => { setPhoneTerminalClearedAt(Date.now()); setPhoneLocalAudit([]); };
   return (
-    <div className="shell">
+    <div className={`shell ${site === 'phone' ? 'shell-phone' : ''}`}>
       <button className={`mobile-scrim ${menuOpen ? 'is-visible' : ''}`} type="button" aria-label="Close navigation" tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)} />
       <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''} ${menuOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-head"><div className="brand"><span className="brand-mark">T</span><span className="brand-name">Tracker<span className="brand-light">Dashboard</span></span></div><button type="button" className="collapse-button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(value => { localStorage.setItem('sidebar-collapsed', String(!value)); return !value; })}><CollapseIcon collapsed={collapsed} /></button></div>
@@ -453,70 +774,43 @@ export default function App() {
             {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site.startsWith('youtube') ? [['Subscribers', data?.subscriberCountRounded ? 'Rounded by YouTube' : 'Current channel count', data?.subscribers], ['Lifetime watch hours', 'YouTube Analytics', data?.lifetimeWatchHours], ['Total views', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Channel lifetime', data?.totalViews], ['Comments', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Public videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{apiError || data == null || value == null ? '—' : <AnimatedNumber value={value} compact={label === 'Subscribers' && data?.subscriberCountRounded} />}</strong><span>{hint}</span></div>)}
           </section>}
 
-          {site === 'phone' && <div className="phone-dashboard">
-            <section className="panel phone-overview-panel" aria-labelledby="phone-status-title">
-              <div className="section-header"><div><h2 id="phone-status-title">Device status</h2><p>Updated from the laptop agent every 15 seconds.</p></div></div>
-              <div className="phone-overview">
-                <BatteryGauge battery={data?.battery} />
-                <div className="phone-connection-grid">
-                  <div className="phone-connection-item"><span>Agent</span><strong className={`phone-state-label ${!apiError && data?.agentOnline ? 'is-connected' : 'is-disconnected'}`}><i aria-hidden="true" />{apiError ? 'Unavailable' : data?.agentOnline ? 'Online' : 'Offline'}</strong><small>{data?.agentLastSeenAt ? `Last heartbeat ${new Date(data.agentLastSeenAt).toLocaleTimeString()}` : 'Laptop agent is not connected'}</small></div>
-                  <div className="phone-connection-item"><span>Phone</span><strong className={`phone-state-label ${data?.phoneState === 'connected' ? 'is-connected' : 'is-disconnected'}`}><i aria-hidden="true" />{apiError ? 'Unknown' : data?.phoneState === 'connected' ? 'Connected' : data?.phoneState === 'unauthorized' ? 'Unauthorized' : data?.agentOnline ? 'Offline' : 'Waiting'}</strong><small>{apiError ? 'Phone API could not be reached.' : data?.phoneReason || (data?.phoneCheckedAt ? `Checked ${new Date(data.phoneCheckedAt).toLocaleTimeString()}` : 'Waiting for phone status')}</small></div>
-                  <div className="phone-connection-item"><span>Bluetooth</span><strong>{data?.bluetooth == null ? 'Unknown' : data.bluetooth ? 'On' : 'Off'}</strong><small>Verified from Android settings</small></div>
-                  <div className="phone-connection-item"><span>Wi‑Fi</span><strong>{data?.wifi == null ? 'Unknown' : data.wifi ? 'On' : 'Off'}</strong><small>Read only; turning it off would cut ADB</small></div>
-                </div>
-              </div>
-              {(!data?.agentOnline || data?.phoneState !== 'connected' || apiError) && <p className="phone-availability-note" role="status">{apiError ? 'Check the Azure phone routes and Cloudflare proxy settings.' : !data?.agentOnline ? 'Laptop agent is offline. Start it on the Windows laptop.' : data?.phoneState === 'unauthorized' ? 'Unlock the phone and approve the ADB authorization prompt.' : data?.phoneReason || 'Phone is not reachable.'}</p>}
-            </section>
-
-            <section className="panel phone-controls-panel" aria-labelledby="phone-controls-title">
-              <div className="section-header"><div><h2 id="phone-controls-title">Controls</h2><p>Each change is checked against the phone’s reported state.</p></div></div>
-              <div className="phone-toggle-grid">
-                {[
-                  { id: 'bluetooth', label: 'Bluetooth', value: data?.bluetooth, action: 'set_bluetooth' },
-                  { id: 'torch', label: 'Torch', value: data?.torch, action: 'set_torch' },
-                  { id: 'wifi', label: 'Wi‑Fi', value: data?.wifi, readOnly: true },
-                  { id: 'dnd', label: 'Do Not Disturb', value: data?.dnd, action: 'set_dnd' },
-                  { id: 'dark', label: 'Dark mode', value: data?.darkMode, action: 'set_dark_mode' },
-                  { id: 'rotation', label: 'Rotation lock', value: data?.rotationLocked, action: 'set_rotation_lock' },
-                ].map(control => <div className="phone-control" key={control.id}>
-                  <button type="button" className={`phone-round-control ${control.value === true ? 'is-on' : ''} ${phonePendingAction === control.action ? 'is-pending' : ''}`} aria-label={`${control.label}: ${phonePendingAction === control.action ? 'updating' : control.value == null ? 'unknown' : control.value ? 'on' : 'off'}`} aria-busy={phonePendingAction === control.action} aria-pressed={control.value === true} title={control.readOnly ? 'Wi‑Fi status only; off would disconnect ADB' : `${control.label} ${control.value ? 'off' : 'on'}`} disabled={control.readOnly || control.value == null || !data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction(control.action, { enabled: control.value !== true })}><PhoneGlyph name={control.id} /></button>
-                  <strong>{control.label}</strong><span>{phonePendingAction === control.action ? 'Updating…' : control.value == null ? control.readOnly ? 'Status only' : 'Unknown' : control.value ? 'On' : 'Off'}</span>
-                </div>)}
-                <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Vibrate 500 milliseconds" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('vibrate', { durationMs: 500 })}><PhoneGlyph name="vibrate" /></button><strong>Vibrate</strong><span>500 ms</span></div>
-                <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Capture temporary screenshot" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={capturePhoneScreenshot}><PhoneGlyph name="screenshot" /></button><strong>Screenshot</strong><span>Temporary</span></div>
-                <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Find my phone" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('find_phone')}><PhoneGlyph name="find" /></button><strong>Find phone</strong><span>Sound + vibrate</span></div>
-              </div>
-              <div className="phone-vibration-choices" aria-label="Vibration duration"><span>Vibration</span>{[200, 500, 2000, 10000].map(ms => <button key={ms} type="button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('vibrate', { durationMs: ms })}>{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}</button>)}</div>
-
-              <div className="phone-slider-grid">
-                <label className="phone-slider"><span><strong>Media volume</strong><b>{data?.volume?.value == null ? '—' : `${phoneVolumeDraft}%`}</b></span><input type="range" min="0" max="100" step="1" value={phoneVolumeDraft} disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.volume == null || phoneCommandPending} onChange={event => { const value = event.target.value; setPhoneVolumeDraft(Number(value)); schedulePhoneSlider('set_volume', value); }} /><small>Phone read-back: {data?.volume?.value == null ? 'unknown' : `${data.volume.value}%`}</small></label>
-                <label className="phone-slider"><span><strong>Brightness</strong><b>{data?.brightness?.value == null ? '—' : phoneBrightnessDraft}</b></span><input type="range" min="0" max="255" step="1" value={phoneBrightnessDraft} disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.brightness == null || data?.brightness?.auto || phoneCommandPending} onChange={event => { const value = event.target.value; setPhoneBrightnessDraft(Number(value)); schedulePhoneSlider('set_brightness', value); }} /><small>{data?.brightness?.auto ? 'Auto mode is on.' : data?.brightness ? `Manual mode · phone read-back ${data.brightness.value}` : 'Phone read-back unavailable'}</small><button type="button" className="phone-text-button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.brightness?.auto || phoneCommandPending} onClick={() => runPhoneAction('restore_auto_brightness')}>Restore auto brightness</button></label>
-              </div>
-              <div className="phone-media-row"><span>Media</span><button type="button" aria-label="Play or pause" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'play_pause' })}><PhoneGlyph name="play" /></button><button type="button" aria-label="Previous track" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'previous' })}><PhoneGlyph name="previous" /></button><button type="button" aria-label="Next track" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'next' })}><PhoneGlyph name="next" /></button><button type="button" className="phone-mute-button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.volume?.muted == null || phoneCommandPending} onClick={() => runPhoneAction('toggle_mute')}><PhoneGlyph name="mute" />{data?.volume?.muted ? 'Unmute' : 'Mute'}</button></div>
-              <p className={`phone-command-message ${phoneActionMessage && !/verified|set to|on\.|off\.|sent:|requested/i.test(phoneActionMessage) ? 'is-error' : ''}`} role="status">{phoneCommandPending ? 'Sending command…' : phoneActionMessage || 'Action results appear here after phone read-back.'}</p>
-            </section>
-
-            <section className="panel phone-file-panel" aria-labelledby="phone-files-title">
-              <div className="section-header"><div><h2 id="phone-files-title">Send audio to Music</h2><p>MP3, M4A, WAV, FLAC, OGG or OPUS · 25 MB each · 50 MB per batch.</p></div></div>
-              <div className="phone-file-pickers"><label className="phone-picker-button">Choose audio files<input type="file" multiple accept=".mp3,.m4a,.wav,.flac,.ogg,.opus,audio/*" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneFilesSending} onChange={event => selectPhoneFiles(event.target.files || [])} /></label><label className="phone-picker-button">Choose folder<input type="file" multiple webkitdirectory="" directory="" accept=".mp3,.m4a,.wav,.flac,.ogg,.opus,audio/*" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneFilesSending} onChange={event => selectPhoneFiles(event.target.files || [])} /></label><span>{phoneFiles.length ? `${phoneFiles.length} files · ${formatBytes(phoneFiles.reduce((sum, file) => sum + file.size, 0))}` : 'Nothing selected'}</span></div>
-              {phoneFileError && <p className="phone-inline-error" role="alert">{phoneFileError}</p>}
-              {!!phoneFiles.length && <ul className="phone-file-list">{phoneFiles.map((file, index) => { const row = phoneUploadRows[index]; return <li key={`${file.name}-${file.lastModified}-${index}`}><div><strong>{file.name}</strong><span>{formatBytes(file.size)}{row?.message ? ` · ${row.message}` : ''}</span></div>{row ? <div className={`phone-file-progress ${row.status}`} role="progressbar" aria-valuenow={row.progress} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${row.progress}%` }} /></div> : <span className="phone-file-state">Ready</span>}</li>; })}</ul>}
-              <button type="button" className="refresh-button phone-send-button" disabled={!phoneFiles.length || phoneFilesSending || !data?.agentOnline || data?.phoneState !== 'connected'} onClick={sendPhoneFiles}>{phoneFilesSending ? 'Sending files…' : `Send ${phoneFiles.length ? phoneFiles.length : ''} to Music`}</button>
-              <p className="phone-file-note">Files stream through memory, land in <code>/sdcard/Music/</code>, and are removed from the agent’s temporary folder after each attempt.</p>
-            </section>
-
-            <section className="panel phone-screenshot-panel" aria-labelledby="phone-screenshot-title">
-              <div className="section-header"><div><h2 id="phone-screenshot-title">Screenshot</h2><p>{phoneScreenshotState || 'A new capture replaces the current temporary preview.'}</p></div></div>
-              {phoneScreenshotUrl ? <div className="phone-screenshot-preview"><img src={phoneScreenshotUrl} alt="Temporary screenshot of the phone screen" /><button type="button" className="phone-text-button" onClick={() => { URL.revokeObjectURL(phoneScreenshotUrl); setPhoneScreenshotUrl(''); setPhoneScreenshotState('Preview cleared from this browser.'); }}>Clear preview</button></div> : <div className="phone-screenshot-empty">No screenshot captured</div>}
-            </section>
-
-            <section className="panel phone-audit-panel" aria-labelledby="phone-audit-title">
-              <div className="section-header"><div><h2 id="phone-audit-title">Recent actions</h2><p>Latest 30 actions in this Azure process. They clear if Azure restarts.</p></div></div>
-              {data?.audit?.length ? <ul className="phone-audit-list">{data.audit.map((entry, index) => <li key={`${entry.at}-${index}`}><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time><strong>{entry.action.replaceAll('_', ' ')}</strong><span className={`phone-audit-status ${entry.status}`}>{entry.status}</span><small>{entry.message || 'No result detail'}</small></li>)}</ul> : <p className="phone-audit-empty">No phone actions yet.</p>}
-            </section>
-          </div>}
-
-          {(site === 'pastpaper' || site === 'portfolio') && <details className="audience-details">
+          {site === 'phone' && <PhoneExperience
+            data={data}
+            apiError={apiError}
+            now={phoneNow}
+            phoneWidth={phoneWidth}
+            phoneApp={phoneApp}
+            setPhoneApp={setPhoneApp}
+            phoneCommandPending={phoneCommandPending || phoneFilesSending || data?.busy === true}
+            phonePendingAction={phonePendingAction}
+            phoneActionMessage={phoneActionMessage}
+            runPhoneAction={runPhoneAction}
+            phoneVolumeDraft={phoneVolumeDraft}
+            setPhoneVolumeDraft={setPhoneVolumeDraft}
+            phoneBrightnessDraft={phoneBrightnessDraft}
+            setPhoneBrightnessDraft={setPhoneBrightnessDraft}
+            commitPhoneSlider={commitPhoneSlider}
+            phoneFiles={phoneFiles}
+            selectPhoneFiles={selectPhoneFiles}
+            phoneFileError={phoneFileError}
+            phoneUploadRows={phoneUploadRows}
+            phoneFilesSending={phoneFilesSending}
+            sendPhoneFiles={sendPhoneFiles}
+            phoneScreenshotState={phoneScreenshotState}
+            capturePhoneScreenshot={capturePhoneScreenshot}
+            phoneWifiConfirm={phoneWifiConfirm}
+            setPhoneWifiConfirm={setPhoneWifiConfirm}
+            phoneDragOver={phoneDragOver}
+            setPhoneDragOver={setPhoneDragOver}
+            terminalEntries={phoneTerminalEntries}
+            terminalRef={phoneTerminalRef}
+            clearTerminal={clearPhoneTerminal}
+          />}
+          {site === 'phone' && phoneViewerOpen && <div className="phone-viewer" role="dialog" aria-modal="true" aria-label="Phone screenshot viewer">
+            <header className="phone-viewer-toolbar"><button type="button" onClick={() => setPhoneViewerZoom(1)}>Fit</button><button type="button" aria-label="Zoom out" onClick={() => setPhoneViewerZoom(value => Math.max(.2, Math.round((value - .1) * 100) / 100))}>−</button><span>{Math.round(phoneViewerZoom * 100)}%</span><button type="button" aria-label="Zoom in" onClick={() => setPhoneViewerZoom(value => Math.min(4, Math.round((value + .1) * 100) / 100))}>+</button><button type="button" aria-label="Close screenshot viewer" onClick={closePhoneViewer}>×</button></header>
+            <div className="phone-viewer-image-scroll"><img src={phoneScreenshotUrl} alt="Captured phone screen" style={{ transform: `scale(${phoneViewerZoom})` }} /></div>
+            <footer className="phone-viewer-footer"><div><strong>{phoneCaptureName || 'phone-screenshot.png'}</strong><time>{phoneCaptureAt?.toLocaleString() || ''}</time></div><div><button type="button" className="phone-viewer-cancel" onClick={() => discardPhoneScreenshot('Screenshot discarded.')}>Cancel</button><button type="button" className="phone-viewer-save" onClick={savePhoneScreenshot}>{phoneViewerSaved ? 'Saved' : 'Save to computer'}</button></div></footer>
+          </div>}          {(site === 'pastpaper' || site === 'portfolio') && <details className="audience-details">
             <summary>Audience <span>{data?.audience?.available ? `${count(data.audience.uniqueVisitors)} unique · ${count(data.audience.newVisitors)} new · ${count(data.audience.returningVisitors)} returning` : 'Visitor metrics waiting for Neon update'}</span></summary>
             {data?.audience?.available && <div className="audience-breakdown"><span>Sessions <b>{count(data.audience.sessions)}</b></span><span>Mobile <b>{count(data.audience.devices.mobile)}</b></span><span>Tablet <b>{count(data.audience.devices.tablet)}</b></span><span>Desktop <b>{count(data.audience.devices.desktop)}</b></span><span>Unknown <b>{count(data.audience.devices.unknown)}</b></span></div>}
           </details>}

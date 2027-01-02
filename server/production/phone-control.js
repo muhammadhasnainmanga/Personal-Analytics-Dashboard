@@ -7,7 +7,7 @@ const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
 const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;
 const SUPPORTED_ACTIONS = new Set([
-  'set_bluetooth', 'set_torch', 'set_volume', 'toggle_mute', 'set_brightness',
+  'set_bluetooth', 'set_torch', 'set_wifi', 'set_volume', 'toggle_mute', 'set_brightness',
   'restore_auto_brightness', 'vibrate', 'set_dnd', 'set_dark_mode',
   'set_rotation_lock', 'media_control', 'find_phone',
 ]);
@@ -34,7 +34,7 @@ function validAction(action, params) {
   if (!SUPPORTED_ACTIONS.has(action) || !params || typeof params !== 'object' || Array.isArray(params)) return false;
   const keys = Object.keys(params);
   const only = (...allowed) => keys.every(key => allowed.includes(key));
-  if (action === 'set_bluetooth' || action === 'set_torch' || action === 'set_dnd' || action === 'set_dark_mode' || action === 'set_rotation_lock') return only('enabled') && typeof params.enabled === 'boolean';
+  if (action === 'set_bluetooth' || action === 'set_torch' || action === 'set_wifi' || action === 'set_dnd' || action === 'set_dark_mode' || action === 'set_rotation_lock') return only('enabled') && typeof params.enabled === 'boolean';
   if (action === 'set_volume') return only('value') && Number.isInteger(params.value) && params.value >= 0 && params.value <= 100;
   if (action === 'set_brightness') return only('value') && Number.isInteger(params.value) && params.value >= 0 && params.value <= 255;
   if (action === 'toggle_mute' || action === 'restore_auto_brightness' || action === 'find_phone') return keys.length === 0;
@@ -68,7 +68,7 @@ export function createPhoneControl({ server, token, deviceId = 'hasnain-laptop' 
 
   function audit(action, status, message = '') {
     state.audit.unshift({ at: new Date().toISOString(), action, status, message: String(message).slice(0, 160) });
-    if (state.audit.length > 30) state.audit.length = 30;
+    if (state.audit.length > 200) state.audit.length = 200;
   }
 
   function status() {
@@ -76,6 +76,7 @@ export function createPhoneControl({ server, token, deviceId = 'hasnain-laptop' 
     return {
       agentOnline,
       agentLastSeenAt: state.lastSeenAt,
+      busy: state.busy,
       phoneState: agentOnline ? state.phone.state : 'unknown',
       phoneReason: agentOnline ? state.phone.reason : 'Laptop agent is offline.',
       battery: agentOnline ? state.phone.battery : null,
