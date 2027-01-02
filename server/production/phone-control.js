@@ -160,6 +160,13 @@ export function createPhoneControl({ server, token, deviceId = 'hasnain-laptop' 
       send({ type: 'command', commandId, action, params, issuedAt: new Date().toISOString(), expiresAt: new Date(expiresAt).toISOString() });
       const message = await resultPromise;
       const result = { commandId, action, status: message.status, result: message.result || null, error: message.error || null, completedAt: new Date().toISOString() };
+      if (message.status === 'completed' && message.result?.verified === true) {
+        const checkedAt = new Date().toISOString();
+        if (action === 'set_bluetooth' && typeof message.result.state === 'boolean') state.phone.bluetooth = message.result.state;
+        if (action === 'set_volume' && Number.isFinite(message.result.value) && state.phone.volume) state.phone.volume = { ...state.phone.volume, value: Math.max(0, Math.min(100, Math.round(message.result.value))) };
+        if (action === 'set_brightness' && Number.isInteger(message.result.value) && state.phone.brightness) state.phone.brightness = { ...state.phone.brightness, value: Math.max(0, Math.min(255, message.result.value)), auto: false };
+        state.phone.checkedAt = checkedAt;
+      }
       audit(action, message.status, message.result?.message || message.error?.message || '');
       return result;
     } finally { state.busy = false; }

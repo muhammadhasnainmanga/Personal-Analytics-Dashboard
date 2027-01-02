@@ -145,6 +145,7 @@ export default function App() {
   const [linkActionMessage, setLinkActionMessage] = useState('');
   const [phoneCommandPending, setPhoneCommandPending] = useState(false);
   const [phonePendingAction, setPhonePendingAction] = useState('');
+  const dataQueryRef = useRef(`${site}:${range}`);
   const [phoneActionMessage, setPhoneActionMessage] = useState('');
   const [phoneScreenshotUrl, setPhoneScreenshotUrl] = useState('');
   const [phoneScreenshotState, setPhoneScreenshotState] = useState('');
@@ -225,7 +226,11 @@ export default function App() {
   }, []);
   useEffect(() => {
     let active = true;
-    setData(null);
+    const queryKey = `${site}:${range}`;
+    if (dataQueryRef.current !== queryKey) {
+      dataQueryRef.current = queryKey;
+      setData(null);
+    }
     const load = async () => {
       if (active) setFetching(true);
       try {
