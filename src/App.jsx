@@ -41,6 +41,47 @@ function Icon({ name }) {
   return <svg {...props}><path d="M21 8.5a3 3 0 0 0-2.1-2.1C17 6 12 6 12 6s-5 0-6.9.4A3 3 0 0 0 3 8.5 31 31 0 0 0 3 15.5a3 3 0 0 0 2.1 2.1C7 18 12 18 12 18s5 0 6.9-.4a3 3 0 0 0 2.1-2.1 31 31 0 0 0 0-7Z" /><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none" /></svg>;
 }
 
+function PhoneGlyph({ name }) {
+  const props = { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  if (name === 'bluetooth') return <svg {...props}><path d="M7 7 17 17l-5 4V3l5 4L7 17" /></svg>;
+  if (name === 'torch') return <svg {...props}><path d="M9 3h6l2 5-5 4-5-4 2-5Z" /><path d="M12 12v5m-3 4h6m-5-4h3" /></svg>;
+  if (name === 'wifi') return <svg {...props}><path d="M3 9a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0m-9 3a4 4 0 0 1 6 0" /><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none" /></svg>;
+  if (name === 'dnd') return <svg {...props}><path d="M12 3 20 7v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4Z" /><path d="M8 12h8" /></svg>;
+  if (name === 'dark') return <svg {...props}><path d="M20 15.2A8 8 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z" /></svg>;
+  if (name === 'rotation') return <svg {...props}><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.7 9a7 7 0 0 1 11.8-2L20 12M4 12l2.5 5a7 7 0 0 0 11.8-2" /></svg>;
+  if (name === 'vibrate') return <svg {...props}><rect x="8" y="3" width="8" height="18" rx="2" /><path d="M4 7v10m16-10v10M2 9v6m20-6v6" /></svg>;
+  if (name === 'screenshot') return <svg {...props}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M8 9h.01M21 15l-5-5L6 20" /></svg>;
+  if (name === 'find') return <svg {...props}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /><path d="M12 2v3m10 7h-3M12 22v-3M2 12h3" /></svg>;
+  if (name === 'play') return <svg {...props}><path d="M8 5v14l11-7L8 5Z" /></svg>;
+  if (name === 'next') return <svg {...props}><path d="M5 5v14l10-7L5 5Zm11 0v14m4-14v14" /></svg>;
+  if (name === 'previous') return <svg {...props}><path d="M19 5v14L9 12l10-7ZM8 5v14M4 5v14" /></svg>;
+  if (name === 'mute') return <svg {...props}><path d="M4 10v4h4l5 4V6l-5 4H4Zm13-1 5 6m0-6-5 6" /></svg>;
+  return <svg {...props}><circle cx="12" cy="12" r="8" /></svg>;
+}
+
+function BatteryGauge({ battery }) {
+  const level = Number.isInteger(battery?.level) ? Math.max(0, Math.min(100, battery.level)) : null;
+  const radius = 43;
+  const circumference = 2 * Math.PI * radius;
+  const offset = level == null ? circumference : circumference * (1 - level / 100);
+  return <div className="battery-gauge-wrap">
+    <svg className="battery-gauge" viewBox="0 0 112 112" role="img" aria-label={level == null ? 'Battery status unavailable' : `Battery ${level} percent`}>
+      <circle className="battery-gauge-track" cx="56" cy="56" r={radius} />
+      <circle className="battery-gauge-progress" cx="56" cy="56" r={radius} strokeDasharray={circumference} strokeDashoffset={offset} transform="rotate(-90 56 56)" />
+      {level != null && level > 0 && <circle className="battery-gauge-knob" cx={56 + radius * Math.cos((level / 100 * 360 - 90) * Math.PI / 180)} cy={56 + radius * Math.sin((level / 100 * 360 - 90) * Math.PI / 180)} r="5" />}
+      <text className="battery-gauge-value" x="56" y="58">{level == null ? '—' : `${level}%`}</text>
+    </svg>
+    <div className="battery-gauge-caption"><strong>Battery</strong><span>{battery?.charging ? 'Charging' : battery ? 'Not charging' : 'Unavailable'}</span>{battery?.temperatureC != null && <span>{Number(battery.temperatureC).toFixed(1)}°C</span>}</div>
+  </div>;
+}
+
+function formatBytes(value) {
+  if (!Number.isFinite(value)) return '—';
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function CollapseIcon({ collapsed }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /><path d={collapsed ? 'm14 9 3 3-3 3' : 'm17 9-3 3 3 3'} /></svg>;
 }
@@ -104,6 +145,15 @@ export default function App() {
   const [linkActionMessage, setLinkActionMessage] = useState('');
   const [phoneCommandPending, setPhoneCommandPending] = useState(false);
   const [phoneActionMessage, setPhoneActionMessage] = useState('');
+  const [phoneScreenshotUrl, setPhoneScreenshotUrl] = useState('');
+  const [phoneScreenshotState, setPhoneScreenshotState] = useState('');
+  const [phoneFiles, setPhoneFiles] = useState([]);
+  const [phoneFileError, setPhoneFileError] = useState('');
+  const [phoneUploadRows, setPhoneUploadRows] = useState([]);
+  const [phoneFilesSending, setPhoneFilesSending] = useState(false);
+  const [phoneVolumeDraft, setPhoneVolumeDraft] = useState(0);
+  const [phoneBrightnessDraft, setPhoneBrightnessDraft] = useState(0);
+  const phoneSliderTimerRef = useRef(null);
   const selectSite = nextSite => {
     if (nextSite === site) return;
     window.clearTimeout(rangeCloseTimerRef.current);
@@ -199,6 +249,12 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [site, range, refreshKey]);
+  useEffect(() => {
+    if (data?.volume?.value != null) setPhoneVolumeDraft(data.volume.value);
+    if (data?.brightness?.value != null) setPhoneBrightnessDraft(data.brightness.value);
+  }, [data?.volume?.value, data?.brightness?.value]);
+  useEffect(() => () => window.clearTimeout(phoneSliderTimerRef.current), []);
+  useEffect(() => () => { if (phoneScreenshotUrl) URL.revokeObjectURL(phoneScreenshotUrl); }, [phoneScreenshotUrl]);
   const reset = async () => {
     setResetting(true);
     try {
@@ -265,19 +321,82 @@ export default function App() {
     } catch (error) { setLinkDeleteError(error.message); }
     finally { setLinkDeleting(false); }
   };
-  const runPhoneAction = async action => {
+  const runPhoneAction = async (action, params = {}) => {
     setPhoneCommandPending(true);
     setPhoneActionMessage('Sending command to your laptop…');
     try {
-      const response = await fetch(`${API_BASE}/api/phone/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params: {} }) });
+      const response = await fetch(`${API_BASE}/api/phone/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || result.error?.message || 'Phone command failed');
-      setPhoneActionMessage(result.result?.message || 'Phone action completed.');
+      if (!response.ok) throw new Error(result.error?.message || result.error || 'Phone command failed');
+      setPhoneActionMessage(result.result?.message || 'Phone command completed.');
       setRefreshKey(value => value + 1);
     } catch (error) {
       setPhoneActionMessage(error.message || 'Phone command failed.');
       setRefreshKey(value => value + 1);
     } finally { setPhoneCommandPending(false); }
+  };
+  const schedulePhoneSlider = (action, value) => {
+    window.clearTimeout(phoneSliderTimerRef.current);
+    phoneSliderTimerRef.current = window.setTimeout(() => { void runPhoneAction(action, { value: Number(value) }); }, 450);
+  };
+  const capturePhoneScreenshot = async () => {
+    setPhoneScreenshotState('Capturing…');
+    setPhoneActionMessage('');
+    try {
+      const response = await fetch(`${API_BASE}/api/phone/screenshot`, { method: 'POST', cache: 'no-store' });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error?.message || error.error || 'Screenshot failed.');
+      }
+      const blob = await response.blob();
+      if (!blob.size || blob.size > 8 * 1024 * 1024) throw new Error('Screenshot is empty or over the 8 MB limit.');
+      const nextUrl = URL.createObjectURL(blob);
+      setPhoneScreenshotUrl(nextUrl);
+      setPhoneScreenshotState('Temporary preview. Not saved to Azure.');
+    } catch (error) { setPhoneScreenshotState(error.message || 'Screenshot failed.'); }
+  };
+  const selectPhoneFiles = filesLike => {
+    const selected = [...filesLike];
+    const accepted = new Set(['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus']);
+    const total = selected.reduce((sum, file) => sum + file.size, 0);
+    const invalid = selected.find(file => !accepted.has(file.name.split('.').pop()?.toLowerCase()) || file.name.includes('..') || /[\\/]/.test(file.name) || file.size > 25 * 1024 * 1024);
+    if (invalid) { setPhoneFiles([]); setPhoneFileError(`${invalid.name}: choose MP3, M4A, WAV, FLAC, OGG or OPUS files under 25 MB each.`); return; }
+    if (total > 50 * 1024 * 1024) { setPhoneFiles([]); setPhoneFileError('Selected files exceed the 50 MB batch limit.'); return; }
+    setPhoneFiles(selected);
+    setPhoneUploadRows([]);
+    setPhoneFileError('');
+  };
+  const sendPhoneFiles = async () => {
+    if (!phoneFiles.length || phoneFilesSending) return;
+    setPhoneFilesSending(true);
+    const rows = phoneFiles.map(file => ({ name: file.name, size: file.size, progress: 0, status: 'waiting', message: '' }));
+    setPhoneUploadRows(rows);
+    for (let index = 0; index < phoneFiles.length; index++) {
+      const file = phoneFiles[index];
+      setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, status: 'sending' } : row));
+      const result = await new Promise(resolve => {
+        const xhr = new XMLHttpRequest();
+        const form = new FormData();
+        form.append('file', file, file.name);
+        xhr.open('POST', `${API_BASE}/api/phone/files`);
+        xhr.responseType = 'json';
+        xhr.timeout = 120000;
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable) setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, progress: Math.round(event.loaded / event.total * 100) } : row));
+        };
+        xhr.onload = () => {
+          const payload = xhr.response;
+          const ok = xhr.status >= 200 && xhr.status < 300;
+          resolve({ ok, message: ok ? payload?.result?.message || 'Copied and verified.' : payload?.error?.message || 'File transfer failed.' });
+        };
+        xhr.onerror = () => resolve({ ok: false, message: 'Network error during transfer.' });
+        xhr.ontimeout = () => resolve({ ok: false, message: 'File transfer timed out.' });
+        xhr.send(form);
+      });
+      setPhoneUploadRows(current => current.map((row, i) => i === index ? { ...row, progress: result.ok ? 100 : row.progress, status: result.ok ? 'completed' : 'failed', message: result.message } : row));
+    }
+    setPhoneFilesSending(false);
+    setRefreshKey(value => value + 1);
   };
   const count = value => apiError || data == null || value == null ? '—' : Number(value).toLocaleString();
   const failureCount = Object.values(data?.loadFailures || {}).reduce((sum, value) => sum + Number(value || 0), 0);
@@ -313,18 +432,68 @@ export default function App() {
             {(site === 'links' ? [['Tracked links', 'Created links', data?.links?.length], ['Total clicks', rangeLabel, data?.links?.reduce((sum, link) => sum + link.clicks, 0)]] : site.startsWith('youtube') ? [['Subscribers', data?.subscriberCountRounded ? 'Rounded by YouTube' : 'Current channel count', data?.subscribers], ['Lifetime watch hours', 'YouTube Analytics', data?.lifetimeWatchHours], ['Total views', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Channel lifetime', data?.totalViews], ['Comments', data?.analyticsThrough ? `Processed through ${data.analyticsThrough}` : 'Public videos', data?.totalComments]] : [['Total visits', rangeLabel, data?.totalVisits], site === 'barber' ? ['Appointment visits', 'Booking page', data?.pages?.Appointment] : ['Tracked actions', site === 'portfolio' ? 'Contacts and projects' : 'Resources and links', data?.totalActions]]).map(([label, hint, value]) => <div className="metric" key={label}><p>{label}</p><strong>{apiError || data == null || value == null ? '—' : <AnimatedNumber value={value} compact={label === 'Subscribers' && data?.subscriberCountRounded} />}</strong><span>{hint}</span></div>)}
           </section>}
 
-          {site === 'phone' && <section className="panel phone-panel" aria-labelledby="phone-status-title">
-            <div className="section-header"><div><h2 id="phone-status-title">Phone connection</h2><p>Azure connects to the Windows agent; the agent reaches your phone over Wi‑Fi ADB.</p></div><span className={`phone-state-pill ${data?.phoneState === 'connected' ? 'is-connected' : data?.phoneState === 'unauthorized' ? 'is-warning' : ''}`}>{apiError ? 'Unavailable' : data?.phoneState || 'Checking'}</span></div>
-            <div className="phone-status-grid">
-              <div><span>Laptop agent</span><strong className={data?.agentOnline ? 'phone-good' : 'phone-muted'}>{apiError ? 'Unknown' : data?.agentOnline ? 'Online' : 'Offline'}</strong><small>{data?.agentLastSeenAt ? `Seen ${new Date(data.agentLastSeenAt).toLocaleTimeString()}` : 'Start the agent on your laptop'}</small></div>
-              <div><span>Android phone</span><strong className={data?.phoneState === 'connected' ? 'phone-good' : 'phone-muted'}>{apiError ? 'Unknown' : data?.phoneState === 'connected' ? 'Connected' : data?.phoneState === 'unauthorized' ? 'ADB needs approval' : 'Offline'}</strong><small>{data?.phoneEndpoint || 'Configured on the laptop agent'}</small></div>
-              <div><span>Battery</span><strong>{data?.battery?.level == null ? '—' : `${data.battery.level}%`}</strong><small>{data?.battery ? `${data.battery.charging ? 'Charging' : 'Not charging'}${data.battery.temperatureC == null ? '' : ` · ${data.battery.temperatureC.toFixed(1)}°C`}` : 'Available when phone is connected'}</small></div>
-            </div>
-            <div className="phone-actions"><div><h3>Approved action</h3><p>Volume Up sends one Android key event through ADB.</p></div><button type="button" className="refresh-button phone-action-button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending || apiError} onClick={() => runPhoneAction('volume_up')}>{phoneCommandPending ? 'Sending…' : 'Volume up'}</button></div>
-            <p className={`phone-command-message ${phoneActionMessage && !/completed|increased/i.test(phoneActionMessage) ? 'is-error' : ''}`} role="status">{phoneActionMessage || (data?.lastCommand ? `Last command: ${data.lastCommand.status}${data.lastCommand.error?.message ? ` · ${data.lastCommand.error.message}` : ''}` : 'No phone command sent in this session.')}</p>
-            {data?.phoneState === 'unauthorized' && <p className="phone-help" role="status">Unlock your phone and approve the USB debugging authorization prompt. After a phone restart, Wi‑Fi ADB may need to be enabled again over USB.</p>}
-            {apiError && <p className="phone-help is-error" role="alert">Phone API could not be reached. Check the Cloudflare Pages Azure proxy settings and confirm the Azure app has the Phone agent settings.</p>}
-          </section>}
+          {site === 'phone' && <div className="phone-dashboard">
+            <section className="panel phone-overview-panel" aria-labelledby="phone-status-title">
+              <div className="section-header"><div><h2 id="phone-status-title">Device status</h2><p>Updated from the laptop agent every 15 seconds.</p></div></div>
+              <div className="phone-overview">
+                <BatteryGauge battery={data?.battery} />
+                <div className="phone-connection-grid">
+                  <div className="phone-connection-item"><span>Agent</span><strong className={`phone-state-label ${!apiError && data?.agentOnline ? 'is-connected' : 'is-disconnected'}`}><i aria-hidden="true" />{apiError ? 'Unavailable' : data?.agentOnline ? 'Online' : 'Offline'}</strong><small>{data?.agentLastSeenAt ? `Last heartbeat ${new Date(data.agentLastSeenAt).toLocaleTimeString()}` : 'Laptop agent is not connected'}</small></div>
+                  <div className="phone-connection-item"><span>Phone</span><strong className={`phone-state-label ${data?.phoneState === 'connected' ? 'is-connected' : 'is-disconnected'}`}><i aria-hidden="true" />{apiError ? 'Unknown' : data?.phoneState === 'connected' ? 'Connected' : data?.phoneState === 'unauthorized' ? 'Unauthorized' : data?.agentOnline ? 'Offline' : 'Waiting'}</strong><small>{apiError ? 'Phone API could not be reached.' : data?.phoneReason || (data?.phoneCheckedAt ? `Checked ${new Date(data.phoneCheckedAt).toLocaleTimeString()}` : 'Waiting for phone status')}</small></div>
+                  <div className="phone-connection-item"><span>Bluetooth</span><strong>{data?.bluetooth == null ? 'Unknown' : data.bluetooth ? 'On' : 'Off'}</strong><small>Verified from Android settings</small></div>
+                  <div className="phone-connection-item"><span>Wi‑Fi</span><strong>{data?.wifi == null ? 'Unknown' : data.wifi ? 'On' : 'Off'}</strong><small>Read only; turning it off would cut ADB</small></div>
+                </div>
+              </div>
+              {(!data?.agentOnline || data?.phoneState !== 'connected' || apiError) && <p className="phone-availability-note" role="status">{apiError ? 'Check the Azure phone routes and Cloudflare proxy settings.' : !data?.agentOnline ? 'Laptop agent is offline. Start it on the Windows laptop.' : data?.phoneState === 'unauthorized' ? 'Unlock the phone and approve the ADB authorization prompt.' : data?.phoneReason || 'Phone is not reachable.'}</p>}
+            </section>
+
+            <section className="panel phone-controls-panel" aria-labelledby="phone-controls-title">
+              <div className="section-header"><div><h2 id="phone-controls-title">Controls</h2><p>Each change is checked against the phone’s reported state.</p></div></div>
+              <div className="phone-toggle-grid">
+                {[
+                  { id: 'bluetooth', label: 'Bluetooth', value: data?.bluetooth, action: 'set_bluetooth' },
+                  { id: 'torch', label: 'Torch', value: data?.torch, action: 'set_torch' },
+                  { id: 'wifi', label: 'Wi‑Fi', value: data?.wifi, readOnly: true },
+                  { id: 'dnd', label: 'Do Not Disturb', value: data?.dnd, action: 'set_dnd' },
+                  { id: 'dark', label: 'Dark mode', value: data?.darkMode, action: 'set_dark_mode' },
+                  { id: 'rotation', label: 'Rotation lock', value: data?.rotationLocked, action: 'set_rotation_lock' },
+                ].map(control => <div className="phone-control" key={control.id}>
+                  <button type="button" className={`phone-round-control ${control.value === true ? 'is-on' : ''}`} aria-label={`${control.label}: ${control.value == null ? 'unknown' : control.value ? 'on' : 'off'}`} aria-pressed={control.value === true} title={control.readOnly ? 'Wi‑Fi status only; off would disconnect ADB' : `${control.label} ${control.value ? 'off' : 'on'}`} disabled={control.readOnly || control.value == null || !data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction(control.action, { enabled: control.value !== true })}><PhoneGlyph name={control.id} /></button>
+                  <strong>{control.label}</strong><span>{control.value == null ? control.readOnly ? 'Status only' : 'Unknown' : control.value ? 'On' : 'Off'}</span>
+                </div>)}
+                <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Vibrate 500 milliseconds" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('vibrate', { durationMs: 500 })}><PhoneGlyph name="vibrate" /></button><strong>Vibrate</strong><span>500 ms</span></div>
+                <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Capture temporary screenshot" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={capturePhoneScreenshot}><PhoneGlyph name="screenshot" /></button><strong>Screenshot</strong><span>Temporary</span></div>
+                <div className="phone-control"><button type="button" className="phone-round-control" aria-label="Find my phone" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('find_phone')}><PhoneGlyph name="find" /></button><strong>Find phone</strong><span>Sound + vibrate</span></div>
+              </div>
+              <div className="phone-vibration-choices" aria-label="Vibration duration"><span>Vibration</span>{[200, 500, 2000, 10000].map(ms => <button key={ms} type="button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('vibrate', { durationMs: ms })}>{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}</button>)}</div>
+
+              <div className="phone-slider-grid">
+                <label className="phone-slider"><span><strong>Media volume</strong><b>{data?.volume?.value == null ? '—' : `${phoneVolumeDraft}%`}</b></span><input type="range" min="0" max="100" step="1" value={phoneVolumeDraft} disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.volume == null || phoneCommandPending} onChange={event => { const value = event.target.value; setPhoneVolumeDraft(Number(value)); schedulePhoneSlider('set_volume', value); }} /><small>Phone read-back: {data?.volume?.value == null ? 'unknown' : `${data.volume.value}%`}</small></label>
+                <label className="phone-slider"><span><strong>Brightness</strong><b>{data?.brightness?.value == null ? '—' : phoneBrightnessDraft}</b></span><input type="range" min="0" max="255" step="1" value={phoneBrightnessDraft} disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.brightness == null || data?.brightness?.auto || phoneCommandPending} onChange={event => { const value = event.target.value; setPhoneBrightnessDraft(Number(value)); schedulePhoneSlider('set_brightness', value); }} /><small>{data?.brightness?.auto ? 'Auto mode is on.' : data?.brightness ? `Manual mode · phone read-back ${data.brightness.value}` : 'Phone read-back unavailable'}</small><button type="button" className="phone-text-button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.brightness?.auto || phoneCommandPending} onClick={() => runPhoneAction('restore_auto_brightness')}>Restore auto brightness</button></label>
+              </div>
+              <div className="phone-media-row"><span>Media</span><button type="button" aria-label="Play or pause" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'play_pause' })}><PhoneGlyph name="play" /></button><button type="button" aria-label="Previous track" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'previous' })}><PhoneGlyph name="previous" /></button><button type="button" aria-label="Next track" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneCommandPending} onClick={() => runPhoneAction('media_control', { control: 'next' })}><PhoneGlyph name="next" /></button><button type="button" className="phone-mute-button" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || data?.volume?.muted == null || phoneCommandPending} onClick={() => runPhoneAction('toggle_mute')}><PhoneGlyph name="mute" />{data?.volume?.muted ? 'Unmute' : 'Mute'}</button></div>
+              <p className={`phone-command-message ${phoneActionMessage && !/verified|set to|on\.|off\.|sent:|requested/i.test(phoneActionMessage) ? 'is-error' : ''}`} role="status">{phoneCommandPending ? 'Sending command…' : phoneActionMessage || 'Action results appear here after phone read-back.'}</p>
+            </section>
+
+            <section className="panel phone-file-panel" aria-labelledby="phone-files-title">
+              <div className="section-header"><div><h2 id="phone-files-title">Send audio to Music</h2><p>MP3, M4A, WAV, FLAC, OGG or OPUS · 25 MB each · 50 MB per batch.</p></div></div>
+              <div className="phone-file-pickers"><label className="phone-picker-button">Choose audio files<input type="file" multiple accept=".mp3,.m4a,.wav,.flac,.ogg,.opus,audio/*" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneFilesSending} onChange={event => selectPhoneFiles(event.target.files || [])} /></label><label className="phone-picker-button">Choose folder<input type="file" multiple webkitdirectory="" directory="" accept=".mp3,.m4a,.wav,.flac,.ogg,.opus,audio/*" disabled={!data?.agentOnline || data?.phoneState !== 'connected' || phoneFilesSending} onChange={event => selectPhoneFiles(event.target.files || [])} /></label><span>{phoneFiles.length ? `${phoneFiles.length} files · ${formatBytes(phoneFiles.reduce((sum, file) => sum + file.size, 0))}` : 'Nothing selected'}</span></div>
+              {phoneFileError && <p className="phone-inline-error" role="alert">{phoneFileError}</p>}
+              {!!phoneFiles.length && <ul className="phone-file-list">{phoneFiles.map((file, index) => { const row = phoneUploadRows[index]; return <li key={`${file.name}-${file.lastModified}-${index}`}><div><strong>{file.name}</strong><span>{formatBytes(file.size)}{row?.message ? ` · ${row.message}` : ''}</span></div>{row ? <div className={`phone-file-progress ${row.status}`} role="progressbar" aria-valuenow={row.progress} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${row.progress}%` }} /></div> : <span className="phone-file-state">Ready</span>}</li>; })}</ul>}
+              <button type="button" className="refresh-button phone-send-button" disabled={!phoneFiles.length || phoneFilesSending || !data?.agentOnline || data?.phoneState !== 'connected'} onClick={sendPhoneFiles}>{phoneFilesSending ? 'Sending files…' : `Send ${phoneFiles.length ? phoneFiles.length : ''} to Music`}</button>
+              <p className="phone-file-note">Files stream through memory, land in <code>/sdcard/Music/</code>, and are removed from the agent’s temporary folder after each attempt.</p>
+            </section>
+
+            <section className="panel phone-screenshot-panel" aria-labelledby="phone-screenshot-title">
+              <div className="section-header"><div><h2 id="phone-screenshot-title">Screenshot</h2><p>{phoneScreenshotState || 'A new capture replaces the current temporary preview.'}</p></div></div>
+              {phoneScreenshotUrl ? <div className="phone-screenshot-preview"><img src={phoneScreenshotUrl} alt="Temporary screenshot of the phone screen" /><button type="button" className="phone-text-button" onClick={() => { URL.revokeObjectURL(phoneScreenshotUrl); setPhoneScreenshotUrl(''); setPhoneScreenshotState('Preview cleared from this browser.'); }}>Clear preview</button></div> : <div className="phone-screenshot-empty">No screenshot captured</div>}
+            </section>
+
+            <section className="panel phone-audit-panel" aria-labelledby="phone-audit-title">
+              <div className="section-header"><div><h2 id="phone-audit-title">Recent actions</h2><p>Latest 30 actions in this Azure process. They clear if Azure restarts.</p></div></div>
+              {data?.audit?.length ? <ul className="phone-audit-list">{data.audit.map((entry, index) => <li key={`${entry.at}-${index}`}><time dateTime={entry.at}>{new Date(entry.at).toLocaleTimeString()}</time><strong>{entry.action.replaceAll('_', ' ')}</strong><span className={`phone-audit-status ${entry.status}`}>{entry.status}</span><small>{entry.message || 'No result detail'}</small></li>)}</ul> : <p className="phone-audit-empty">No phone actions yet.</p>}
+            </section>
+          </div>}
 
           {(site === 'pastpaper' || site === 'portfolio') && <details className="audience-details">
             <summary>Audience <span>{data?.audience?.available ? `${count(data.audience.uniqueVisitors)} unique · ${count(data.audience.newVisitors)} new · ${count(data.audience.returningVisitors)} returning` : 'Visitor metrics waiting for Neon update'}</span></summary>

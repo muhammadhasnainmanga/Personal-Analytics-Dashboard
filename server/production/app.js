@@ -1,10 +1,10 @@
 import 'dotenv/config';
 import http from 'node:http';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { and, count, countDistinct, eq, gte, isNotNull, max, min } from 'drizzle-orm';
-import { WebSocketServer } from 'ws';
 import { db } from './db.js';
 import { control, emptySummary, events, validateEvent } from './model.js';
+import { createPhoneControl } from './phone-control.js';
 import { getYoutubeDashboardSummary } from './youtube-analytics.js';
 import { finishGoogleOAuth, startGoogleOAuth } from './youtube-oauth.js';
 
@@ -20,19 +20,8 @@ const eventLimit = 240;
 const eventWindows = new Map();
 let audienceSchemaWarned = false;
 
-const phoneDeviceId = process.env.PHONE_AGENT_DEVICE_ID || 'hasnain-laptop';
-const phoneAgentTokenHash = process.env.PHONE_AGENT_TOKEN_SHA256 || '';
-const phoneSupportedActions = ['volume_up'];
-const phoneState = {
-  socket: null,
-  lastSeenAt: null,
-  phone: { state: 'unknown', endpoint: null, battery: null, checkedAt: null },
-  pending: new Map(),
-  runningCommand: false,
-  lastCommand: null,
-};
-
 if (!password) throw new Error('DASHBOARD_PASSWORD is required');
+if (!process.env.PHONE_AGENT_TOKEN || process.env.PHONE_AGENT_TOKEN.length < 40) throw new Error('PHONE_AGENT_TOKEN is required and must be a long random value');
 
 function json(response, status, body, origin) {
   response.writeHead(status, {
@@ -163,56 +152,6 @@ async function saveEvent(request, response, origin, site) {
   return json(response, 202, { saved: true }, origin);
 }
 
-function requestBody(request, maxBytes = 2048) {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    request.on('data', chunk => {
-      body += chunk;
-      if (Buffer.byteLength(body) > maxBytes) {
-        reject(Object.assign(new Error('Request body too large'), { statusCode: 413 }));
-        request.destroy();
-      }
-    });
-    request.on('end', () => resolve(body));
-    request.on('error', reject);
-  });
-}
-
-function validAgentToken(token) {
-  if (!phoneAgentTokenHash || typeof token !== 'string') return false;
-  const supplied = createHash('sha256').update(token).digest();
-  let expected;
-  try { expected = Buffer.from(phoneAgentTokenHash, 'hex'); } catch { return false; }
-  return expected.length === supplied.length && timingSafeEqual(expected, supplied);
-}
-
-function agentIsOnline() {
-  return phoneState.socket?.readyState === 1 && phoneState.lastSeenAt && Date.now() - Date.parse(phoneState.lastSeenAt) < 45000;
-}
-
-function phoneStatus() {
-  const online = agentIsOnline();
-  const phone = online ? phoneState.phone : { state: 'unknown', endpoint: null, battery: null, checkedAt: phoneState.phone.checkedAt };
-  return {
-    agentOnline: online,
-    agentLastSeenAt: phoneState.lastSeenAt,
-    phoneState: online ? phone.state : 'unknown',
-    phoneEndpoint: phone.endpoint,
-    battery: phone.battery,
-    phoneCheckedAt: phone.checkedAt,
-    supportedActions: phoneSupportedActions,
-    lastCommand: phoneState.lastCommand,
-  };
-}
-
-function settlePending(status, errorCode) {
-  for (const [commandId, command] of phoneState.pending) {
-    clearTimeout(command.timer);
-    command.resolve({ commandId, action: command.action, status, error: errorCode ? { code: errorCode } : undefined });
-    phoneState.pending.delete(commandId);
-  }
-}
-
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, `http://localhost:${port}`);
   if (request.method === 'GET' && url.pathname === '/health') return json(response, 200, { status: 'ok' });
@@ -258,36 +197,9 @@ const server = http.createServer(async (request, response) => {
 
   if (!authorized(request)) return json(response, 401, { error: 'Unauthorized' });
   try {
-    if (url.pathname === '/api/phone/status' && request.method === 'GET') {
-      return json(response, 200, phoneStatus());
-    }
-    if (url.pathname === '/api/phone/actions' && request.method === 'POST') {
-      let input;
-      try { input = JSON.parse(await requestBody(request)); }
-      catch (error) { return json(response, error.statusCode || 400, { error: error.statusCode ? 'Request body too large' : 'Invalid JSON' }); }
-      if (input?.action !== 'volume_up' || (input.params != null && (typeof input.params !== 'object' || Object.keys(input.params).length))) {
-        return json(response, 400, { error: 'Unsupported phone action' });
-      }
-      if (!agentIsOnline()) return json(response, 503, { error: 'Laptop agent is offline', status: 'agent_offline' });
-      if (phoneState.phone.state !== 'connected') return json(response, 503, { error: 'Phone is not connected over ADB', status: phoneState.phone.state || 'phone_offline' });
-      if (phoneState.runningCommand) return json(response, 409, { error: 'A phone command is already running', status: 'busy' });
-
-      const commandId = randomUUID();
-      const issuedAt = new Date();
-      const expiresAt = new Date(issuedAt.getTime() + 15000);
-      phoneState.runningCommand = true;
-      const resultPromise = new Promise(resolve => {
-        const timer = setTimeout(() => {
-          phoneState.pending.delete(commandId);
-          resolve({ commandId, action: 'volume_up', status: 'expired', error: { code: 'COMMAND_TIMEOUT' } });
-        }, 10000);
-        phoneState.pending.set(commandId, { action: 'volume_up', timer, resolve });
-      });
-      phoneState.socket.send(JSON.stringify({ type: 'command', commandId, action: 'volume_up', params: {}, issuedAt: issuedAt.toISOString(), expiresAt: expiresAt.toISOString() }));
-      const result = await resultPromise;
-      phoneState.runningCommand = false;
-      phoneState.lastCommand = { ...result, completedAt: new Date().toISOString() };
-      return json(response, result.status === 'completed' ? 200 : result.status === 'failed' ? 502 : 504, result);
+    if (url.pathname.startsWith('/api/phone/')) {
+      const handled = await phoneControl.handle(request, response, url);
+      if (handled !== false) return handled;
     }
     if (url.pathname === '/api/youtube/connect' && request.method === 'POST') {
       try { return json(response, 200, { authorizationUrl: await startGoogleOAuth(db, url.searchParams.get('channel') || 'youtube') }); }
@@ -325,71 +237,6 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-const phoneAgentSockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 16 * 1024 });
-server.on('upgrade', (request, socket, head) => {
-  const url = new URL(request.url, `http://localhost:${port}`);
-  if (url.pathname !== '/api/phone-agent/ws') {
-    socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
-    socket.destroy();
-    return;
-  }
-  const authorization = request.headers.authorization || '';
-  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-  if (!validAgentToken(token)) {
-    socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
-    socket.destroy();
-    return;
-  }
-  phoneAgentSockets.handleUpgrade(request, socket, head, ws => phoneAgentSockets.emit('connection', ws));
-});
-
-phoneAgentSockets.on('connection', ws => {
-  if (phoneState.socket && phoneState.socket !== ws) phoneState.socket.close(4001, 'Replaced by a new agent connection');
-  phoneState.socket = ws;
-  phoneState.lastSeenAt = new Date().toISOString();
-  phoneState.phone = { state: 'unknown', endpoint: null, battery: null, checkedAt: null };
-  ws.on('message', raw => {
-    let message;
-    try { message = JSON.parse(raw.toString()); } catch { return ws.close(1008, 'Invalid JSON'); }
-    if (message.type === 'hello') {
-      if (message.deviceId !== phoneDeviceId || message.agentVersion !== '0.1.0') return ws.close(1008, 'Device identity mismatch');
-      phoneState.lastSeenAt = new Date().toISOString();
-      return;
-    }
-    if (message.type === 'heartbeat') {
-      phoneState.lastSeenAt = new Date().toISOString();
-      return;
-    }
-    if (message.type === 'phone_status') {
-      if (!['connected', 'offline', 'unauthorized', 'unknown'].includes(message.state)) return;
-      phoneState.lastSeenAt = new Date().toISOString();
-      phoneState.phone = {
-        state: message.state,
-        endpoint: typeof message.endpoint === 'string' && message.endpoint.length <= 120 ? message.endpoint : null,
-        battery: message.battery && Number.isInteger(message.battery.level) && message.battery.level >= 0 && message.battery.level <= 100
-          ? { level: message.battery.level, charging: message.battery.charging === true, temperatureC: Number.isFinite(message.battery.temperatureC) ? message.battery.temperatureC : null }
-          : null,
-        checkedAt: new Date().toISOString(),
-      };
-      return;
-    }
-    if (message.type === 'command_result' && typeof message.commandId === 'string') {
-      const command = phoneState.pending.get(message.commandId);
-      if (!command) return;
-      if (!['completed', 'failed'].includes(message.status)) return;
-      clearTimeout(command.timer);
-      phoneState.pending.delete(message.commandId);
-      command.resolve({ commandId: message.commandId, action: command.action, status: message.status, ...(message.status === 'completed' ? { result: { message: 'Volume increased' } } : { error: { code: String(message.error?.code || 'PHONE_ACTION_FAILED').slice(0, 80), message: String(message.error?.message || 'Phone action failed').slice(0, 180) } }) });
-    }
-  });
-  ws.on('close', () => {
-    if (phoneState.socket === ws) {
-      phoneState.socket = null;
-      settlePending('agent_offline', 'AGENT_DISCONNECTED');
-      phoneState.runningCommand = false;
-    }
-  });
-  ws.on('error', error => console.warn('Phone agent socket error:', error.message));
-});
+const phoneControl = createPhoneControl({ server, token: process.env.PHONE_AGENT_TOKEN, deviceId: process.env.PHONE_AGENT_DEVICE_ID || 'hasnain-laptop' });
 
 server.listen(port, () => console.log(`Tracker API listening on ${port}`));

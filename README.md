@@ -38,20 +38,38 @@ Each link has a Delete action with a confirmation dialog. Deleting removes its d
 
 The Pages production KV binding must be present when the next GitHub deployment builds. The Worker source is in `link-redirect/worker.js`; deploy it separately when changing that file. The dashboard React build continues to deploy from the repository root to Cloudflare Pages, and the Node API continues to deploy from the same root to Azure. Do not put the redirect hostname behind dashboard Access, because shared links must be public.
 
-## Phone control pilot
+## Phone control
 
-The Phone workspace uses an outbound WebSocket from one Windows laptop to the Azure Node app. The local agent connects to the Android phone using Wi-Fi ADB and currently supports phone status plus one action, Volume Up. The agent accepts only the fixed action allowlist and invokes ADB with argument arrays; it does not open a laptop port or expose ADB to the internet. The dashboard's `/api/phone/*` Cloudflare Pages Functions proxy through the existing Azure URL and dashboard password. Cloudflare Access middleware continues to protect these routes.
+The Phone workspace connects one Windows laptop to the Azure Node app through an outbound authenticated WebSocket. The laptop agent then talks to the Android phone over Wi-Fi ADB at `192.168.1.229:5555`. Neither the laptop nor ADB needs an inbound internet port. The Cloudflare Pages `/api/phone/*` Functions proxy through the existing Azure URL and dashboard password, with the existing Cloudflare Access middleware protecting the dashboard routes.
 
-Phone status and the most recent command are kept in backend memory for this pilot. They are not written to Neon, so no Neon table or SQL change is needed. Azure restarts clear the displayed last-command result; the laptop agent reconnects automatically. Only one agent connection and one command at a time are supported.
+The allowlisted controls are Bluetooth and torch through the existing BtHelper app, audio volume and mute, brightness and restore-auto, fixed vibration durations, DND, dark mode, rotation lock, media controls, and Find phone. Wi-Fi is status-only so the dashboard cannot disconnect its own ADB link. Status reads include connection, battery, temperature, charging, and supported settings. The agent and Azure each validate action names and parameters; ADB is invoked with argument arrays. No browser-supplied shell commands, arbitrary paths, or URLs are accepted.
 
-Generate a device token from the repository root with `npm run phone:token`. Put the printed `PHONE_AGENT_TOKEN_SHA256` and `PHONE_AGENT_DEVICE_ID=hasnain-laptop` in the Azure Web App's App settings. Keep the printed raw `AGENT_DEVICE_TOKEN` only in `phone-agent/.env` on the Windows laptop. Do not commit or send that file. Copy `phone-agent/.env.example` to `phone-agent/.env`, set `AZURE_AGENT_WS_URL` to the Azure app's `wss://<azure-host>/api/phone-agent/ws` URL, use the phone address shown by `adb devices` as `PHONE_ADB_ENDPOINT`, and confirm `ADB_PATH` points to `adb.exe`. Start it from the repository root with `npm run phone:agent`; stop it with Ctrl+C. Node 24 is supported. The Phone page reports offline when the agent or phone is unavailable.
+Audio uploads accept `.mp3`, `.m4a`, `.wav`, `.flac`, `.ogg`, and `.opus` files. Each file is limited to 25 MB, and one browser batch can total 50 MB. Files stream through Azure and the WebSocket, are written to a temporary laptop file, copied to `/sdcard/Music/`, checked by size, then removed from the temporary folder. Screenshots stream as PNG chunks and are held in browser memory only; there is no disk or database screenshot storage. Azure keeps a 30-action in-memory audit list, which clears on restart. No Neon schema or SQL change is needed.
 
-Azure App Settings added for this pilot:
+### Configure Azure
 
+Add these App Settings to the dashboard Azure Web App and restart it:
+
+- `PHONE_AGENT_TOKEN`: a new random token of at least 40 characters. Keep the same value in the laptop agent's `.env`; do not send it in chat or commit it.
 - `PHONE_AGENT_DEVICE_ID=hasnain-laptop`
-- `PHONE_AGENT_TOKEN_SHA256=<64-character SHA-256 hex value from npm run phone:token>`
 
-Do not add the raw agent token to Azure, Cloudflare Pages, Git, or the frontend. No new Cloudflare secret is needed. After the repository deploys, Cloudflare automatically includes the Phone Pages Functions. F1 Linux supports WebSockets with a five-connection limit; this pilot uses one. Reconnects handle app restarts, but actions cannot run while Azure or the laptop agent is offline.
+The server intentionally fails startup when `PHONE_AGENT_TOKEN` is missing or too short. Configure this before deploying the updated backend, or the Azure app will not start.
+
+### Configure and run the Windows agent
+
+The agent lives in the separate `C:\Users\oHP 00\Downloads\phone-agent` folder, outside this repository. In that folder, copy `.env.example` to `.env` and fill in:
+
+- `AZURE_WS_URL=wss://tracker-h4dchebycjdhguf7.eastasia-01.azurewebsites.net/api/phone-agent/ws`
+- `PHONE_AGENT_DEVICE_ID=hasnain-laptop`
+- `PHONE_AGENT_TOKEN`: the exact Azure token above
+- `BTHELPER_TOKEN`: the local token from the BtHelper setup; keep it only in this `.env`
+- `ADB_PATH`: full path to `adb.exe`
+- `PHONE_ADB_ADDRESS=192.168.1.229:5555` (use the address reported by `adb devices` if it changes)
+- `AGENT_TEMP_DIR`: a private temporary folder on this laptop
+
+Run `npm start` from the `phone-agent` folder; press Ctrl+C to stop it. `npm run token` prints a newly generated raw token in that terminal if you need to create one. Do not copy the printed token into this repository. Start the agent manually first; Windows startup automation can be configured later through Task Scheduler if wanted.
+
+No new Cloudflare setting or Neon table is needed. Existing Pages proxy settings remain `AZURE_DASHBOARD_API_URL` and `DASHBOARD_API_PASSWORD`. The laptop agent reconnects with backoff after network or Azure restarts. Commands are serialized and rate-limited; actions are unavailable while Azure, the agent, or the phone is offline or unauthorized.
 
 ## Local pilot
 
